@@ -36,7 +36,7 @@ export type PaletteRole =
 export type SurfaceRef = string;
 export const PAGE_SURFACE: SurfaceRef = "bg";
 
-type EntryKind = "surface" | "text" | "border" | "link" | "visited";
+type EntryKind = "surface" | "text" | "border" | "link" | "visited" | "authored";
 
 export interface PaletteEntry {
   readonly id: number;
@@ -158,6 +158,11 @@ export class Palette {
     return this.get(role, kind, original, surface, true);
   }
 
+  /** The author's own text colour, restored where Darkr stands aside. */
+  authored(original: Rgba): PaletteEntry {
+    return this.get("t", "authored", original, PAGE_SURFACE);
+  }
+
   /** The theme's own link / visited colour as a text entry. */
   linkColor(visited: boolean): PaletteEntry {
     return this.get("t", visited ? "visited" : "link", null, PAGE_SURFACE);
@@ -217,6 +222,8 @@ export class Palette {
       value = rgbToCss(tokens.visited);
     } else if (!entry.original) {
       value = "transparent";
+    } else if (entry.kind === "authored") {
+      value = rgbToCss(entry.original);
     } else if (entry.kind === "surface") {
       value = mapSurfaceColor(entry.original, tokens);
     } else if (entry.kind === "border") {

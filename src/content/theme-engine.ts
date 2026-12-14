@@ -1,6 +1,7 @@
 import { buildThemeTokens, themeVariables, type ThemeTokens } from "../shared/theme";
 import { ElementRecords } from "./records";
 import { removeLegacyRootClasses } from "./takeover";
+import { MEDIA_SELECTOR, VIEWER_SELECTOR, pictureContainer } from "./regions";
 import { type StateRule, collectStateRules } from "./state-rules";
 import {
   PAGE_SURFACE,
@@ -37,7 +38,8 @@ const IGNORE_ATTRIBUTE = "data-darkr-ignore";
 /**
  * Elements carry their themed colours as tokens in one `data-darkr` attribute
  * (`s3` surface, `t7` text, `ba2` all borders, `bt4 bb5` single sides, `f1` fill,
- * `k1` stroke) plus the flags `l` (unstyled link) and `h` (drop text-shadow).
+ * `k1` stroke) plus the flags `l` (unstyled link), `h` (drop text-shadow) and
+ * `u` (root of a region left as authored).
  * The root element uses the same attribute for the active state.
  */
 /** Attributes whose change can reveal, hide or recolour content. */
@@ -62,6 +64,8 @@ const SAMPLE_PSEUDO = typeof navigator === "undefined" || !/jsdom/i.test(navigat
 const ELEMENT_ATTRIBUTE = "data-darkr";
 const LINK_TOKEN = "l";
 const NO_SHADOW_TOKEN = "h";
+/** Root of a region left as authored (see regions.ts). */
+const UNMAPPED_TOKEN = "u";
 const BORDER_SIDES = [
   { property: "Top", role: "bt" },
   { property: "Right", role: "br" },
@@ -146,6 +150,8 @@ interface InspectedElement {
    * mapped against what is really painted, not against the page surface.
    */
   backdrop: Backdrop | null;
+  /** A blended layer (highlight): what is under it must show through. */
+  blended: boolean;
   /** Keep inline edits from the host page instead of overriding them forever. */
   hostStyleSignature: string;
   samples: {
@@ -160,6 +166,7 @@ interface InspectedElement {
     visibility: string;
     opacity: string;
     iconMask: boolean;
+    blendMode: string;
   };
 }
 
@@ -275,6 +282,7 @@ function sampleStyle(style: CSSStyleDeclaration): InspectedElement["samples"] {
     visibility: style.visibility,
     opacity: style.opacity,
     iconMask: isIconMask(style),
+    blendMode: style.mixBlendMode,
   };
 }
 
@@ -309,7 +317,8 @@ function samplesEqual(
     left.display === right.display &&
     left.visibility === right.visibility &&
     left.opacity === right.opacity &&
-    left.iconMask === right.iconMask
+    left.iconMask === right.iconMask &&
+    left.blendMode === right.blendMode
   );
 }
 
@@ -354,7 +363,16 @@ function gradientColor(value: string): Rgb | null {
   return { r: mean("r"), g: mean("g"), b: mean("b") };
 }
 
+function isBlended(samples: InspectedElement["samples"]): boolean {
+  return Boolean(samples.blendMode) && samples.blendMode !== "normal";
+}
+
 function readBackdrop(samples: InspectedElement["samples"]): Backdrop | null {
+  const painted = isBlended(samples) ? inspectableColor(samples.background) : null;
+  if (painted) {
+    // A blended highlight is judged by its own colour and left as authored.
+    return { kind: "translucent", color: painted, alpha: painted.a };
+  }
   const gradient = gradientColor(samples.backgroundImage);
   if (gradient) {
     return { kind: "gradient", color: gradient };
@@ -432,6 +450,10 @@ ${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${LINK_TOKEN}"] {
 ${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${LINK_TOKEN}"]:visited {
   color: var(--darkr-visited) !important;
 }
+/* Regions painted by a canvas or image keep the page's own light controls. */
+${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${UNMAPPED_TOKEN}"] {
+  color-scheme: normal;
+}
 /* Things sampling cannot reach. */
 ${SEMANTIC_ROOT} :where(input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"]) {
   accent-color: var(--darkr-link);
@@ -439,6 +461,9 @@ ${SEMANTIC_ROOT} :where(input[type="checkbox"], input[type="radio"], input[type=
 ${SEMANTIC_ROOT} :where(input, textarea)::placeholder {
   color: var(--darkr-muted) !important;
   opacity: 1 !important;
+}
+${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${UNMAPPED_TOKEN}"] :where(input, textarea)::placeholder {
+  color: GrayText !important;
 }
 ${SEMANTIC_ROOT} :where(input, textarea):-webkit-autofill {
   -webkit-text-fill-color: var(--darkr-input-text) !important;
@@ -490,6 +515,9 @@ export class ThemeEngine {
     const target = event.target as Element | null;
     if (target && (target.localName === "link" || target.localName === "style")) {
       this.scheduleStateScan();
+    } else if (target?.localName === "img") {
+      this.pendingMedia.add(target);
+      this.scheduleBatchWork();
     }
   };
   private style: HTMLStyleElement | null = null;
@@ -504,6 +532,10 @@ export class ThemeEngine {
   /** Inspected elements whose author colors must be re-read before styling. */
   private readonly resampleQueue = new Set<Element>();
   private readonly containerSignatures = new WeakMap<Element, string>();
+  /** Containers found to be pictures (see regions.ts). */
+  private pictures = new WeakSet<Element>();
+  /** Canvases and images not yet checked for a picture container. */
+  private readonly pendingMedia = new Set<Element>();
   private state: EngineState = {
     config: null,
     overrideNativeDark: false,
@@ -959,7 +991,10 @@ export class ThemeEngine {
           `border-color: ${this.palette.quiet("ba", rule.border, surface).value} !important;`,
         );
       }
-      const selector = rule.selectors.map((part) => `${SEMANTIC_ROOT} ${part}`).join(", ");
+      const outside = `:not([${ELEMENT_ATTRIBUTE}~="${UNMAPPED_TOKEN}"] *)`;
+      const selector = rule.selectors
+        .map((part) => `${SEMANTIC_ROOT} ${part}${outside}`)
+        .join(", ");
       const open = ["@media screen", ...rule.wrappers].map((wrapper) => `${wrapper} {`).join(" ");
       const close = " }".repeat(rule.wrappers.length + 1);
       out.push(`${open} ${selector} { ${body.join(" ")} }${close}`);
@@ -1060,6 +1095,8 @@ export class ThemeEngine {
         stack.push(child);
       }
     }
+    this.noteMedia(this.doc.documentElement);
+    this.checkPendingMedia();
     // One batched read/write for everything above the fold, document order.
     this.processElements(initial);
     this.scheduleShadowSweep();
@@ -1116,6 +1153,66 @@ export class ThemeEngine {
     }
     for (const element of rest) {
       this.queuedElements.add(element);
+    }
+  }
+
+  private noteMedia(scope: Element): void {
+    if (scope.matches(MEDIA_SELECTOR)) {
+      this.pendingMedia.add(scope);
+    }
+    for (const media of scope.querySelectorAll(MEDIA_SELECTOR)) {
+      this.pendingMedia.add(media);
+    }
+  }
+
+  /** Finds picture containers, and restyles what was already themed in them. */
+  private checkPendingMedia(): void {
+    const found: Element[] = [];
+    const ownBackground = (element: Element): boolean => {
+      const known = this.inspections.get(element);
+      return known
+        ? known.background !== null
+        : opaqueColor(getComputedStyle(element).backgroundColor) !== null;
+    };
+    for (const media of this.pendingMedia) {
+      const container = media.isConnected ? pictureContainer(media, ownBackground) : null;
+      if (container && !this.pictures.has(container)) {
+        this.pictures.add(container);
+        found.push(container);
+      }
+    }
+    this.pendingMedia.clear();
+    for (const container of found) {
+      for (const element of [container, ...container.querySelectorAll("*")]) {
+        const inspection = this.inspections.get(element);
+        if (inspection) {
+          this.styleInspectedElement(element, inspection);
+        }
+      }
+    }
+  }
+
+  private isRegionRoot(element: Element): boolean {
+    return this.pictures.has(element) || element.matches(VIEWER_SELECTOR);
+  }
+
+  private isInsideRegion(element: Element): boolean {
+    for (let node = parentElementOf(element); node; node = parentElementOf(node)) {
+      if (this.isRegionRoot(node)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private setMarks(element: Element, marks: string[]): void {
+    const value = marks.join(" ");
+    if (value) {
+      if (element.getAttribute(ELEMENT_ATTRIBUTE) !== value) {
+        element.setAttribute(ELEMENT_ATTRIBUTE, value);
+      }
+    } else if (element.hasAttribute(ELEMENT_ATTRIBUTE)) {
+      element.removeAttribute(ELEMENT_ATTRIBUTE);
     }
   }
 
@@ -1314,8 +1411,10 @@ export class ThemeEngine {
     const text = textControl ? null : original("text", samples.text, parentStyle?.color);
     const fill = isSvg ? original("fill", style.fill, parentStyle?.fill) : null;
     const stroke = isSvg ? original("stroke", style.stroke, parentStyle?.stroke) : null;
+    const blended = isBlended(samples);
     return {
-      background: samples.iconMask ? null : opaqueColor(samples.background),
+      background: samples.iconMask || blended ? null : opaqueColor(samples.background),
+      blended,
       mask: samples.iconMask ? inspectableColor(samples.background) : null,
       text,
       fill,
@@ -1462,6 +1561,20 @@ export class ThemeEngine {
       return;
     }
     const palette = this.palette;
+    if (this.isInsideRegion(element)) {
+      inspection.surface = null;
+      this.setMarks(element, []);
+      return;
+    }
+    if (this.isRegionRoot(element)) {
+      inspection.surface = null;
+      const marks = [UNMAPPED_TOKEN];
+      if (inspection.text) {
+        marks.push(palette.authored(inspection.text).token);
+      }
+      this.setMarks(element, marks);
+      return;
+    }
     const parentSurface = this.resolveParentSurface(element);
     const marks: string[] = [];
     let surface = parentSurface;
@@ -1520,14 +1633,7 @@ export class ThemeEngine {
       marks.push(palette.paint("k", inspection.stroke, surface.ref).token);
     }
 
-    const value = marks.join(" ");
-    if (value) {
-      if (element.getAttribute(ELEMENT_ATTRIBUTE) !== value) {
-        element.setAttribute(ELEMENT_ATTRIBUTE, value);
-      }
-    } else if (element.hasAttribute(ELEMENT_ATTRIBUTE)) {
-      element.removeAttribute(ELEMENT_ATTRIBUTE);
-    }
+    this.setMarks(element, marks);
   }
 
   /**
@@ -1711,6 +1817,7 @@ export class ThemeEngine {
         if (node.nodeType === Node.ELEMENT_NODE) {
           const element = node as Element;
           if (!element.hasAttribute(IGNORE_ATTRIBUTE)) {
+            this.noteMedia(element);
             this.queueSubtree(element);
           }
         } else if (
@@ -1745,7 +1852,7 @@ export class ThemeEngine {
     ) {
       this.scheduleStateScan();
     }
-    if (this.queuedElements.size > 0) {
+    if (this.queuedElements.size > 0 || this.pendingMedia.size > 0) {
       this.scheduleBatchWork();
     }
   }
@@ -1799,7 +1906,7 @@ export class ThemeEngine {
   }
 
   private scheduleBatchWork(): void {
-    if (this.batchHandle !== null) {
+    if (this.batchHandle !== null || !this.state.tokens) {
       return;
     }
     this.batchHandle = this.win.requestAnimationFrame(() => {
@@ -1809,6 +1916,9 @@ export class ThemeEngine {
   }
 
   private processQueuedBatch(): void {
+    if (this.pendingMedia.size > 0 && this.state.tokens) {
+      this.checkPendingMedia();
+    }
     const batch: Element[] = [];
     for (const element of this.queuedElements) {
       if (batch.length >= BATCH_SIZE) {
@@ -1903,6 +2013,8 @@ export class ThemeEngine {
     this.inspections.clear();
     this.queuedElements.clear();
     this.resampleQueue.clear();
+    this.pendingMedia.clear();
+    this.pictures = new WeakSet();
     this.removalsSincePrune = 0;
   }
 
