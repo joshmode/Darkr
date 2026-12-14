@@ -12,17 +12,17 @@ import {
 } from "../shared/extension-api";
 import { preferencesFromStorageChange, readPreferences } from "../shared/preferences";
 import type { DarkrPreferences, ThemeConfig } from "../shared/types";
+import { removeLeftovers, TAKEOVER_EVENT } from "./takeover";
 import { ThemeEngine } from "./theme-engine";
 
 declare global {
   interface Window {
-    __DARKR_CONTENT__?: boolean;
+    /** Present once a content script runs in this isolated world. */
+    __DARKR_INSTANCE__?: { alive(): boolean };
   }
 }
 
-if (!window.__DARKR_CONTENT__) {
-  window.__DARKR_CONTENT__ = true;
-
+if (!window.__DARKR_INSTANCE__?.alive()) {
   const browser = getBrowserApi();
   const engine = new ThemeEngine();
   let currentConfig: ThemeConfig | null = null;
@@ -31,8 +31,14 @@ if (!window.__DARKR_CONTENT__) {
   // Whether stored preferences currently allow theming this page. Popup
   // previews must not override a paused extension or a blocked site.
   let themingAllowed = false;
-  // Set once the extension context is invalidated (reload/update).
+  // Set once the extension context is invalidated (reload/update) or a newer
+  // content script has taken the page over. The instance then does nothing.
   let orphaned = false;
+  // Whether this instance has cleared the page of an earlier one's marks.
+  let claimed = false;
+  window.__DARKR_INSTANCE__ = {
+    alive: () => !orphaned && (!browser || Boolean(browser.runtime.id)),
+  };
 
   // Preferences are resolved against the top-level site for every frame, so a
   // site's rule (or Never) also governs the frames it embeds. In a subframe the
@@ -139,7 +145,7 @@ if (!window.__DARKR_CONTENT__) {
   // frame speaks for the tab, and a missing background is not an error.
   let reportedState = "";
   const reportState = (state: PageState): void => {
-    if (!isTopFrame || !browser || state === reportedState) {
+    if (!isTopFrame || !browser?.runtime.id || state === reportedState) {
       return;
     }
     reportedState = state;
@@ -147,12 +153,16 @@ if (!window.__DARKR_CONTENT__) {
   };
 
   const syncToPreferences = (preferences: DarkrPreferences): void => {
+    if (orphaned) {
+      return;
+    }
     latestPreferences = preferences;
     if (topHostname === null) {
       // The top-level host is still being resolved; the initial load applies
       // the latest preferences once it is known.
       return;
     }
+    claimPage();
     if (!hostnamePreferenceKey(topHostname)) {
       reportState("unavailable");
       // A host that cannot be keyed is "unavailable" in the popup; theming it
@@ -281,18 +291,57 @@ if (!window.__DARKR_CONTENT__) {
   // After an extension reload or update this script is orphaned: its storage
   // and messaging calls throw and it never hears about preference changes.
   // Detect that on the next sign of life, put the page back and stop.
+  // A newer script that has taken over has already stopped this one (see
+  // yieldToSuccessor), so this never strips marks that belong to another.
   function teardownIfOrphaned(): void {
     if (orphaned || !browser || browser.runtime.id) {
       return;
     }
-    orphaned = true;
     engine.destroy();
+    stop();
+  }
+
+  // Another content script owns the page now: go quiet, and leave every
+  // attribute it may have written alone.
+  function yieldToSuccessor(): void {
+    if (orphaned) {
+      return;
+    }
+    engine.abandon();
+    stop();
+  }
+
+  function stop(): void {
+    orphaned = true;
     currentConfig = null;
     themingAllowed = false;
+    latestPreferences = null;
+    if (livePreviewTimer !== null) {
+      window.clearTimeout(livePreviewTimer);
+      livePreviewTimer = null;
+    }
     releasePainting();
     document.removeEventListener("visibilitychange", teardownIfOrphaned);
     window.removeEventListener("focus", teardownIfOrphaned);
+    document.removeEventListener(TAKEOVER_EVENT, yieldToSuccessor);
   }
+
+  // Run once, just before this instance first writes to the page: stop whoever
+  // was here before and remove what they left, so detection sees the page's own
+  // colours.
+  function claimPage(): void {
+    if (claimed) {
+      return;
+    }
+    claimed = true;
+    document.removeEventListener(TAKEOVER_EVENT, yieldToSuccessor);
+    document.dispatchEvent(new Event(TAKEOVER_EVENT));
+    document.addEventListener(TAKEOVER_EVENT, yieldToSuccessor);
+    if (removeLeftovers(document)) {
+      engine.guardAgainstLegacy();
+    }
+  }
+  document.addEventListener(TAKEOVER_EVENT, yieldToSuccessor);
   document.addEventListener("visibilitychange", teardownIfOrphaned);
   window.addEventListener("focus", teardownIfOrphaned);
 

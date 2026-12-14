@@ -1,5 +1,6 @@
 import { buildThemeTokens, themeVariables, type ThemeTokens } from "../shared/theme";
 import { ElementRecords } from "./records";
+import { removeLegacyRootClasses } from "./takeover";
 import { type StateRule, collectStateRules } from "./state-rules";
 import {
   PAGE_SURFACE,
@@ -475,6 +476,10 @@ export class ThemeEngine {
   private batchHandle: number | null = null;
   private idleHandle: number | null = null;
   private removalsSincePrune = 0;
+  /** Set by abandon(): another instance owns the page, so never write again. */
+  private abandoned = false;
+  /** A 2.0.0 script is still running here and may put its own marks back. */
+  private legacyGuard = false;
   /** Inspected elements whose author colors must be re-read before styling. */
   private readonly resampleQueue = new Set<Element>();
   private readonly containerSignatures = new WeakMap<Element, string>();
@@ -518,6 +523,9 @@ export class ThemeEngine {
   }
 
   apply(config: ThemeConfig, options: ApplyOptions = {}): void {
+    if (this.abandoned) {
+      return;
+    }
     const overrideNativeDark = options.overrideNativeDark === true;
     if (
       this.state.hasApplied &&
@@ -599,6 +607,9 @@ export class ThemeEngine {
   }
 
   clear(): void {
+    if (this.abandoned) {
+      return;
+    }
     this.bodyAuthor = null;
     this.stopRootObserver();
     this.teardownPageRendering();
@@ -630,6 +641,9 @@ export class ThemeEngine {
           } else if (record.attributeName === ROOT_ATTRIBUTE) {
             heal = true;
           } else {
+            if (this.legacyGuard && record.attributeName === "class") {
+              removeLegacyRootClasses(this.doc.documentElement);
+            }
             redetect = true;
           }
         }
@@ -673,6 +687,9 @@ export class ThemeEngine {
 
   /** Puts back the root attribute or stylesheet when page code removed them. */
   private healRoot(): void {
+    if (this.legacyGuard) {
+      this.removeLegacyMarks();
+    }
     const tokens = this.state.tokens;
     if (!tokens || this.desiredRootValue === null) {
       return;
@@ -756,6 +773,55 @@ export class ThemeEngine {
 
   destroy(): void {
     this.clear();
+  }
+
+  /**
+   * Stops for good without undoing anything on the page: only this instance's
+   * observers, timers and style elements go. Element and root attributes may
+   * already belong to the newer content script that asked for this.
+   */
+  abandon(): void {
+    this.doc.removeEventListener("load", this.onResourceLoad, true);
+    if (this.stateScanTimer !== null) {
+      this.win.clearTimeout(this.stateScanTimer);
+      this.stateScanTimer = null;
+    }
+    this.stopRootObserver();
+    this.stopObserver();
+    this.cancelScheduledWork();
+    for (const observer of this.shadowObservers.values()) {
+      observer.disconnect();
+    }
+    this.shadowObservers.clear();
+    for (const style of this.shadowStyles.values()) {
+      style.remove();
+    }
+    this.shadowStyles.clear();
+    this.style?.remove();
+    this.style = null;
+    this.desiredRootValue = null;
+    this.state = { ...this.state, config: null, tokens: null, hasApplied: false };
+    this.inspections.clear();
+    this.queuedElements.clear();
+    this.resampleQueue.clear();
+    this.abandoned = true;
+  }
+
+  /**
+   * 2.0.0 cannot be told to stop. Keep removing the stylesheet and root classes
+   * it may re-create (its element marks do nothing without them).
+   */
+  guardAgainstLegacy(): void {
+    this.legacyGuard = true;
+  }
+
+  private removeLegacyMarks(): void {
+    removeLegacyRootClasses(this.doc.documentElement);
+    for (const style of this.doc.querySelectorAll(`style#${STYLE_ID}`)) {
+      if (style !== this.style) {
+        style.remove();
+      }
+    }
   }
 
   /** Stop observers during navigation teardown; data is restored on next load. */
