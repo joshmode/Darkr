@@ -121,9 +121,7 @@ const SKIP_SUBTREES = new Set([
 const NON_TEXT_CONTROL_SELECTOR = "progress, meter";
 /** Form controls have no text node of their own but still show text. */
 const FORM_TEXT_CONTROL_SELECTOR = "input, textarea, select, option, optgroup";
-const SKIP_TEXT_INSIDE =
-  "[contenteditable='true'], [role='textbox'], " +
-  ".monaco-editor, .CodeMirror, .cm-editor, .ace_editor";
+const SKIP_TEXT_INSIDE = ".monaco-editor, .CodeMirror, .cm-editor, .ace_editor";
 
 interface InspectedElement {
   background: Rgba | null;
@@ -217,7 +215,10 @@ const UA_LINK_COLORS = new Set(["0,0,238", "158,158,255"]);
 const UA_VISITED_COLORS = new Set(["85,26,139", "208,173,240"]);
 const rgbKey = (color: Rgba): string => `${color.r},${color.g},${color.b}`;
 
-const EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable="false"]), [role="textbox"]';
+// `role="textbox"` alone is deliberately not included: document viewers put it
+// on their transparent text layers, and forcing inherited colours inside one
+// paints the hidden text over the page. Real DOM editors are contenteditable.
+const EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable="false"])';
 const DESIGN_MODE_ATTRIBUTE = "data-darkr-designmode";
 
 /**
@@ -424,10 +425,10 @@ ${SEMANTIC_ROOT} :where(input, textarea):-webkit-autofill {
 ${SEMANTIC_ROOT} dialog::backdrop {
   background: rgb(0 0 0 / 62%) !important;
 }
-${SEMANTIC_ROOT} ::selection {
-  background: var(--darkr-selection) !important;
-  color: var(--darkr-text) !important;
-}
+/* Deliberately no ::selection rule. PDF text layers (PDF.js, LMS document
+   viewers) are transparent text over a painted page and rely on their own
+   translucent, colourless highlight; forcing a selection colour painted the
+   hidden text, and forcing an opaque background covered the page. */
 ${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${NO_SHADOW_TOKEN}"] {
   text-shadow: none !important;
 }
@@ -1083,17 +1084,25 @@ export class ThemeEngine {
     // rules on and corrects inherited values from the records instead: a
     // document-wide switch costs two full style recalculations per batch.
     const needsCleanRead = batch.some((element) => this.resampleQueue.has(element));
+    // Parents first, for reading (a child looks up its parent's original
+    // colour) and for writing (a child resolves its surface from the parent).
+    const ordered = batch
+      .map((element) => ({ element, depth: nodeDepth(element) }))
+      .sort((left, right) => left.depth - right.depth);
+    const contaminated =
+      !needsCleanRead && this.doc.documentElement.getAttribute(ROOT_ATTRIBUTE) === SEMANTIC_VALUE;
     const read = () => {
       const fresh = new Map<Element, InspectedElement>();
       const resampled = new Map<Element, InspectedElement>();
-      for (const element of batch) {
+      for (const { element } of ordered) {
         const flagged = this.resampleQueue.delete(element);
         const known = this.inspections.has(element);
         if (!known || flagged) {
           const inspection = this.buildInspection(
             element,
             getComputedStyle(element),
-            !needsCleanRead,
+            contaminated,
+            fresh,
           );
           (known ? resampled : fresh).set(element, inspection);
         }
@@ -1117,10 +1126,6 @@ export class ThemeEngine {
       this.inspections.set(element, inspection);
     }
 
-    // Parents first, so a child resolves its surface from an up-to-date record.
-    const ordered = batch
-      .map((element) => ({ element, depth: nodeDepth(element) }))
-      .sort((left, right) => left.depth - right.depth);
     for (const { element } of ordered) {
       const inspection = this.inspections.get(element);
       if (inspection) {
@@ -1194,6 +1199,7 @@ export class ThemeEngine {
     element: Element,
     style: CSSStyleDeclaration,
     contaminated = false,
+    pending: ReadonlyMap<Element, InspectedElement> = new Map(),
   ): InspectedElement {
     const textControl = element.matches(NON_TEXT_CONTROL_SELECTOR);
     const isSvg = element instanceof SVGElement;
@@ -1202,21 +1208,23 @@ export class ThemeEngine {
     samples.pseudo = JSON.stringify(pseudo);
     const parent = contaminated ? parentElementOf(element) : null;
     const parentStyle = parent ? getComputedStyle(parent) : null;
+    /** The author's value for an inherited property, or the sampled one. */
     const original = (
       key: "text" | "fill" | "stroke",
       own: string,
       inherited: string | undefined,
-    ) =>
-      parent && parentStyle && inherited === own ? this.authorInherited(parent, key) : undefined;
-    const text = textControl
-      ? null
-      : (original("text", samples.text, parentStyle?.color) ?? inspectableColor(samples.text));
-    const fill = isSvg
-      ? (original("fill", style.fill, parentStyle?.fill) ?? inspectableColor(style.fill))
-      : null;
-    const stroke = isSvg
-      ? (original("stroke", style.stroke, parentStyle?.stroke) ?? inspectableColor(style.stroke))
-      : null;
+    ): Rgba | null => {
+      if (parent && inherited === own) {
+        const value = this.authorInherited(parent, key, pending);
+        if (value !== undefined) {
+          return value;
+        }
+      }
+      return inspectableColor(own);
+    };
+    const text = textControl ? null : original("text", samples.text, parentStyle?.color);
+    const fill = isSvg ? original("fill", style.fill, parentStyle?.fill) : null;
+    const stroke = isSvg ? original("stroke", style.stroke, parentStyle?.stroke) : null;
     return {
       background: opaqueColor(samples.background),
       text,
@@ -1241,17 +1249,17 @@ export class ThemeEngine {
    * are the page's own. The switch is synchronous, so nothing paints between.
    */
   /** The author's value of an inherited property for `node`'s subtree. */
-  private authorInherited(node: Element, key: "text" | "fill" | "stroke"): Rgba | null | undefined {
-    for (let element: Element | null = node; element; element = parentElementOf(element)) {
-      const inspection = this.inspections.get(element);
-      if (inspection) {
-        return inspection[key];
-      }
-      if (element === this.doc.body || element === this.doc.documentElement) {
-        return this.getBodyAuthor()[key];
-      }
+  private authorInherited(
+    parent: Element,
+    key: "text" | "fill" | "stroke",
+    pending: ReadonlyMap<Element, InspectedElement>,
+  ): Rgba | null | undefined {
+    if (parent === this.doc.body || parent === this.doc.documentElement) {
+      return this.getBodyAuthor()[key];
     }
-    return undefined;
+    // Only the immediate parent: skipping past an unknown one could pick up
+    // the wrong ancestor's colour.
+    return (pending.get(parent) ?? this.inspections.get(parent))?.[key];
   }
 
   private getBodyAuthor(): { text: Rgba | null; fill: Rgba | null; stroke: Rgba | null } {
