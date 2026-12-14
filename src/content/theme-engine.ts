@@ -72,6 +72,8 @@ const INITIAL_ELEMENT_BUDGET = 700;
 const BATCH_SIZE = 180;
 const IDLE_SLICE_SIZE = 400;
 const NATIVE_DARK_THRESHOLD = 0.18;
+/** A masked box larger than this is a shape or panel, not an icon. */
+const MAX_ICON_SIZE = 96;
 /**
  * A class toggle on a container with more inspected descendants than this is
  * only re-walked when the container's own colors changed (theme classes such
@@ -126,6 +128,8 @@ const SKIP_TEXT_INSIDE = ".monaco-editor, .CodeMirror, .cm-editor, .ace_editor";
 
 interface InspectedElement {
   background: Rgba | null;
+  /** The colour drawing a mask-image icon: a foreground paint, not a surface. */
+  mask: Rgba | null;
   text: Rgba | null;
   /** SVG paint (computed fill / stroke); null outside SVG or when `none`. */
   fill: Rgba | null;
@@ -155,11 +159,13 @@ interface InspectedElement {
     display: string;
     visibility: string;
     opacity: string;
+    iconMask: boolean;
   };
 }
 
 interface PseudoSample {
   background: Rgba | null;
+  mask: Rgba | null;
   text: Rgba | null;
   border: Rgba | null;
 }
@@ -241,6 +247,19 @@ function isProtectedEditor(element: Element): boolean {
   return Boolean(element.closest(".monaco-editor, .CodeMirror, .cm-editor, .ace_editor"));
 }
 
+/**
+ * Icon systems draw a glyph as a small box whose background shows through a
+ * `mask-image`. Gradient masks (fades) and large shaped panels are excluded.
+ */
+function isIconMask(style: CSSStyleDeclaration): boolean {
+  const mask = style.maskImage || style.getPropertyValue("-webkit-mask-image");
+  if (!mask?.includes("url(")) {
+    return false;
+  }
+  const small = (value: string) => !(Number.parseFloat(value) > MAX_ICON_SIZE);
+  return small(style.width) && small(style.height);
+}
+
 function sampleStyle(style: CSSStyleDeclaration): InspectedElement["samples"] {
   return {
     background: style.backgroundColor,
@@ -255,6 +274,7 @@ function sampleStyle(style: CSSStyleDeclaration): InspectedElement["samples"] {
     display: style.display,
     visibility: style.visibility,
     opacity: style.opacity,
+    iconMask: isIconMask(style),
   };
 }
 
@@ -288,7 +308,8 @@ function samplesEqual(
     left.borders === right.borders &&
     left.display === right.display &&
     left.visibility === right.visibility &&
-    left.opacity === right.opacity
+    left.opacity === right.opacity &&
+    left.iconMask === right.iconMask
   );
 }
 
@@ -1243,13 +1264,15 @@ export class ThemeEngine {
       if (pseudo.content === "none" || pseudo.content === "normal" || pseudo.display === "none") {
         return null;
       }
-      const background = opaqueColor(pseudo.backgroundColor);
+      const masked = isIconMask(pseudo);
+      const background = masked ? null : opaqueColor(pseudo.backgroundColor);
+      const mask = masked ? inspectableColor(pseudo.backgroundColor) : null;
       const text = pseudo.color !== style.color ? inspectableColor(pseudo.color) : null;
       const border =
         hasBorderStyle(pseudo.borderTopStyle) && pseudo.borderTopWidth !== "0px"
           ? inspectableColor(pseudo.borderTopColor)
           : null;
-      return background || text || border ? { background, text, border } : null;
+      return background || mask || text || border ? { background, mask, text, border } : null;
     };
     return { before: read("::before"), after: read("::after") };
   }
@@ -1292,7 +1315,8 @@ export class ThemeEngine {
     const fill = isSvg ? original("fill", style.fill, parentStyle?.fill) : null;
     const stroke = isSvg ? original("stroke", style.stroke, parentStyle?.stroke) : null;
     return {
-      background: opaqueColor(samples.background),
+      background: samples.iconMask ? null : opaqueColor(samples.background),
+      mask: samples.iconMask ? inspectableColor(samples.background) : null,
       text,
       fill,
       stroke,
@@ -1304,7 +1328,7 @@ export class ThemeEngine {
       hasDirectText: !textControl && hasDirectText(element),
       pseudo,
       surface: null,
-      backdrop: readBackdrop(samples),
+      backdrop: samples.iconMask ? null : readBackdrop(samples),
       hostStyleSignature: inlineStyleSignature(element),
       samples,
     };
@@ -1479,6 +1503,10 @@ export class ThemeEngine {
       }
     }
 
+    if (inspection.mask) {
+      marks.push(palette.paint("m", inspection.mask, parentSurface.ref).token);
+    }
+
     if (this.dropsLightShadow(inspection, mappedText, tokens)) {
       marks.push(NO_SHADOW_TOKEN);
     }
@@ -1532,6 +1560,9 @@ export class ThemeEngine {
       return;
     }
     let own = surface;
+    if (sample.mask) {
+      marks.push(this.palette.paint(`${prefix}m` as "qm" | "rm", sample.mask, surface).token);
+    }
     if (sample.background) {
       const entry = this.palette.surface(sample.background, `${prefix}s` as "qs" | "rs");
       marks.push(entry.token);

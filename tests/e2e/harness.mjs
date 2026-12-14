@@ -303,6 +303,13 @@ export const luminanceOf = (value) => {
   return 0.2126 * c(r) + 0.7152 * c(g) + 0.0722 * c(b);
 };
 
+/** WCAG contrast ratio between two computed `rgb()` strings. */
+export const ratioOf = (a, b) => {
+  const x = luminanceOf(a);
+  const y = luminanceOf(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+
 /**
  * Register a case for a defect that is not fixed yet. The body must fail; the
  * case passes while it does and fails once the bug is fixed, so the marker

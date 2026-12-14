@@ -158,6 +158,8 @@ async function openStubbed(file, { sites = {}, status = {} } = {}) {
     { sites, status },
   );
   await page.goto(`${env.origin}/__ext/${file}`);
+  // axe samples colours at one instant; a mid-transition sample is not a result.
+  await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important }" });
   return page;
 }
 

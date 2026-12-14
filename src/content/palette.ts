@@ -20,13 +20,17 @@ export type PaletteRole =
   | "bl"
   | "f"
   | "k"
-  // Pseudo-elements: q = ::before, r = ::after; s surface, t text, b border.
+  // A mask-image icon: its background colour is what draws the glyph.
+  | "m"
+  // Pseudo-elements: q = ::before, r = ::after; s surface, t text, b border, m icon.
   | "qs"
   | "qt"
   | "qb"
+  | "qm"
   | "rs"
   | "rt"
-  | "rb";
+  | "rb"
+  | "rm";
 
 /** Where a surface colour comes from: the page token, a fixed colour, or an entry. */
 export type SurfaceRef = string;
@@ -63,20 +67,25 @@ const PROPERTY: Record<PaletteRole, string> = {
   qs: "background-color",
   qt: "color",
   qb: "border-color",
+  qm: "background-color",
+  m: "background-color",
   rs: "background-color",
   rt: "color",
   rb: "border-color",
+  rm: "background-color",
 };
 
-const TEXT_ROLES = new Set<PaletteRole>(["t", "f", "k", "qt", "rt"]);
+const TEXT_ROLES = new Set<PaletteRole>(["t", "f", "k", "m", "qt", "qm", "rt", "rm"]);
 
 const PSEUDO: Partial<Record<PaletteRole, string>> = {
   qs: "::before",
   qt: "::before",
   qb: "::before",
+  qm: "::before",
   rs: "::after",
   rt: "::after",
   rb: "::after",
+  rm: "::after",
 };
 
 const hex = (value: number): string => Math.round(value).toString(16).padStart(2, "0");
