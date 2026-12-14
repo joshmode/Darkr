@@ -502,3 +502,45 @@ test("[E-20] hover, focus and active colours from readable sheets are themed", a
     },
   );
 });
+
+// ---------------------------------------------------------------- E-02 selection
+test("[E-02] selecting text in a PDF text layer does not paint the hidden text", async () => {
+  const page = await newPage("/e02-selection");
+  await settle(page);
+  await page.evaluate(() => getSelection().selectAllChildren(document.getElementById("s")));
+  const selection = await page.evaluate(() => {
+    const style = getComputedStyle(document.getElementById("s"), "::selection");
+    return { color: style.color, background: style.backgroundColor };
+  });
+  await page.screenshot({ path: "test-results/pdf-selection.png" });
+  assert.equal(alphaOf(selection.color), 0, `selected hidden text is painted ${selection.color}`);
+  assert.ok(
+    alphaOf(selection.background) < 1,
+    `selection covers the page: ${selection.background}`,
+  );
+});
+
+test("[E-02] a text layer exposed as a textbox keeps its text hidden", async () => {
+  const page = await newPage("/e02-textbox-layer");
+  await settle(page);
+  assert.equal(alphaOf(await colorOf(page, "#s")), 0, "text layer exposed as a textbox");
+  assert.equal(alphaOf(await colorOf(page, "#m")), 0, "match highlight inside it");
+  assert.ok(alphaOf(await colorOf(page, "#m", "backgroundColor")) > 0, "highlight kept");
+});
+
+test("[E-14] children keep their parent's colour, on load and when added later", async () => {
+  const page = await newPage("/e14-inherit");
+  await settle(page);
+  const parent = await colorOf(page, "#parent");
+  assert.equal(await colorOf(page, "#kid"), parent, "child on load");
+  assert.equal(await colorOf(page, "#grand"), parent, "grandchild on load");
+  await page.evaluate(() => {
+    document.getElementById("host").innerHTML =
+      '<div class="red">late <span id="latekid">child <i id="lategrand">grand</i></span></div>';
+  });
+  await poll(
+    async () => [await colorOf(page, "#latekid"), await colorOf(page, "#lategrand")],
+    ([a, b]) => a === parent && b === parent,
+    { message: `late children to match ${parent}` },
+  );
+});
