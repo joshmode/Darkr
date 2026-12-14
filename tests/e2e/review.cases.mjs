@@ -77,3 +77,25 @@ test("[R-03] the same holds inside a cross-origin viewer frame", async () => {
   await settle(frame);
   await assertViewerReadable(frame);
 });
+
+test("[R-04] SVG diagram and page text is readable on its own shapes", async () => {
+  const page = await newPage("/r04-svg");
+  await settle(page);
+  for (const [text, shape] of [
+    ["#t1", "#r1"],
+    ["#t2", "#r2"],
+    ["#t3", "#r3"],
+    ["#pt", "#page"],
+    ["#t5", "#r5"],
+  ]) {
+    const fill = await colorOf(page, text, "fill");
+    const under = await colorOf(page, shape, "fill");
+    assert.ok(ratioOf(fill, under) >= 4.5, `${text} ${fill} on ${shape} ${under}`);
+    assert.ok(luminanceOf(under) < 0.2, `${shape} is darkened, not ${under}`);
+  }
+  const label = await colorOf(page, "#t4");
+  assert.ok(ratioOf(label, await colorOf(page, "#r4", "fill")) >= 4.5, `HTML label ${label}`);
+  // A connector without a label is still lightened so it shows on the page.
+  const body = await colorOf(page, "body", "backgroundColor");
+  assert.ok(ratioOf(await colorOf(page, "#arrow", "fill"), body) >= 3);
+});
