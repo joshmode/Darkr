@@ -2,6 +2,7 @@ import { buildThemeTokens, themeVariables, type ThemeTokens } from "../shared/th
 import { ElementRecords } from "./records";
 import { removeLegacyRootClasses } from "./takeover";
 import { MEDIA_SELECTOR, VIEWER_SELECTOR, pictureContainer } from "./regions";
+import { layoutLabels, outermostSvg } from "./svg";
 import { type StateRule, collectStateRules } from "./state-rules";
 import {
   PAGE_SURFACE,
@@ -76,6 +77,10 @@ const INITIAL_ELEMENT_BUDGET = 700;
 const BATCH_SIZE = 180;
 const IDLE_SLICE_SIZE = 400;
 const NATIVE_DARK_THRESHOLD = 0.18;
+/** Labelled SVG shapes lighter than this are darkened; darker ones stay. */
+const LIGHT_SHAPE = 0.4;
+/** Unlabelled shapes in a labelled drawing count as backgrounds above this. */
+const BACKGROUND_SHAPE = 0.6;
 /** A masked box larger than this is a shape or panel, not an icon. */
 const MAX_ICON_SIZE = 96;
 /**
@@ -534,6 +539,11 @@ export class ThemeEngine {
   private readonly containerSignatures = new WeakMap<Element, string>();
   /** Containers found to be pictures (see regions.ts). */
   private pictures = new WeakSet<Element>();
+  /** Which shape each SVG label sits on, and which shapes carry one. */
+  private labelUnder = new WeakMap<Element, Element>();
+  private labelledShapes = new WeakSet<Element>();
+  /** Outermost <svg> elements already analysed; true when they have labels. */
+  private drawings = new WeakMap<Element, boolean>();
   /** Canvases and images not yet checked for a picture container. */
   private readonly pendingMedia = new Set<Element>();
   private state: EngineState = {
@@ -1156,6 +1166,72 @@ export class ThemeEngine {
     }
   }
 
+  /** Analyses the drawings a batch touches, while layout is still clean. */
+  private layoutDrawings(batch: readonly Element[]): void {
+    const pending = new Set<Element>();
+    for (const element of batch) {
+      const svg = outermostSvg(element);
+      if (svg && !this.drawings.has(svg)) {
+        pending.add(svg);
+      }
+    }
+    for (const svg of pending) {
+      const layout = layoutLabels(svg);
+      if (!layout) {
+        continue;
+      }
+      this.drawings.set(svg, layout.under.size > 0);
+      for (const [label, shape] of layout.under) {
+        this.labelUnder.set(label, shape);
+        this.labelledShapes.add(shape);
+      }
+    }
+  }
+
+  /**
+   * How a shape's fill is treated: "surface" is darkened, "keep" stays as drawn
+   * (a dark node with light text), "paint" is contrast-mapped like text.
+   */
+  private fillRole(element: Element, fill: Rgba): "surface" | "keep" | "paint" {
+    const svg = outermostSvg(element);
+    if (
+      !svg ||
+      !this.drawings.get(svg) ||
+      !element.matches("rect, circle, ellipse, path, polygon")
+    ) {
+      return "paint";
+    }
+    const luminance = relativeLuminance(fill);
+    if (this.labelledShapes.has(element)) {
+      return luminance > LIGHT_SHAPE ? "surface" : "keep";
+    }
+    return luminance > BACKGROUND_SHAPE ? "surface" : "paint";
+  }
+
+  /** The surface a drawing's label sits on, from the shape under it. */
+  private shapeSurface(label: Element): SurfaceInfo | null {
+    const shape = this.labelUnder.get(label);
+    const inspection = shape ? this.inspections.get(shape) : undefined;
+    if (!shape || !inspection?.fill) {
+      return null;
+    }
+    if (this.fillRole(shape, inspection.fill) === "surface") {
+      const entry = this.palette.surface(inspection.fill, "fs");
+      return { ref: `e${entry.id}`, color: entry.color };
+    }
+    return { ref: fixedSurface(inspection.fill), color: inspection.fill };
+  }
+
+  /** New content in a drawing: analyse it again and restyle its parts. */
+  private redraw(added: Element): void {
+    const svg = outermostSvg(added);
+    if (svg && this.drawings.delete(svg)) {
+      for (const element of [svg, ...svg.querySelectorAll("*")]) {
+        this.queuedElements.add(element);
+      }
+    }
+  }
+
   private noteMedia(scope: Element): void {
     if (scope.matches(MEDIA_SELECTOR)) {
       this.pendingMedia.add(scope);
@@ -1275,6 +1351,7 @@ export class ThemeEngine {
       .sort((left, right) => left.depth - right.depth);
     const contaminated =
       !needsCleanRead && this.doc.documentElement.getAttribute(ROOT_ATTRIBUTE) === SEMANTIC_VALUE;
+    this.layoutDrawings(batch);
     const read = () => {
       const fresh = new Map<Element, InspectedElement>();
       const resampled = new Map<Element, InspectedElement>();
@@ -1525,13 +1602,18 @@ export class ThemeEngine {
    * colours.
    */
   private resolveParentSurface(element: Element): SurfaceInfo {
+    const own = this.shapeSurface(element);
+    if (own) {
+      return own;
+    }
     let node: Node | null = element.parentNode;
     while (node) {
       if (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE && (node as ShadowRoot).host) {
         node = (node as ShadowRoot).host;
       }
       if (node.nodeType === Node.ELEMENT_NODE) {
-        const surface = this.inspections.get(node as Element)?.surface;
+        const surface =
+          this.shapeSurface(node as Element) ?? this.inspections.get(node as Element)?.surface;
         if (surface) {
           return surface;
         }
@@ -1627,7 +1709,12 @@ export class ThemeEngine {
     this.pseudoMarks(inspection.pseudo.before, "q", surface.ref, marks);
     this.pseudoMarks(inspection.pseudo.after, "r", surface.ref, marks);
     if (inspection.fill) {
-      marks.push(palette.paint("f", inspection.fill, surface.ref).token);
+      const role = this.fillRole(element, inspection.fill);
+      if (role === "surface") {
+        marks.push(palette.surface(inspection.fill, "fs").token);
+      } else if (role === "paint") {
+        marks.push(palette.paint("f", inspection.fill, surface.ref).token);
+      }
     }
     if (inspection.stroke) {
       marks.push(palette.paint("k", inspection.stroke, surface.ref).token);
@@ -1817,6 +1904,7 @@ export class ThemeEngine {
         if (node.nodeType === Node.ELEMENT_NODE) {
           const element = node as Element;
           if (!element.hasAttribute(IGNORE_ATTRIBUTE)) {
+            this.redraw(element);
             this.noteMedia(element);
             this.queueSubtree(element);
           }
@@ -2015,6 +2103,9 @@ export class ThemeEngine {
     this.resampleQueue.clear();
     this.pendingMedia.clear();
     this.pictures = new WeakSet();
+    this.drawings = new WeakMap();
+    this.labelUnder = new WeakMap();
+    this.labelledShapes = new WeakSet();
     this.removalsSincePrune = 0;
   }
 

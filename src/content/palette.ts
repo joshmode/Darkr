@@ -20,6 +20,8 @@ export type PaletteRole =
   | "bl"
   | "f"
   | "k"
+  // An SVG shape that carries a label: its fill is a surface.
+  | "fs"
   // A mask-image icon: its background colour is what draws the glyph.
   | "m"
   // Pseudo-elements: q = ::before, r = ::after; s surface, t text, b border, m icon.
@@ -69,6 +71,7 @@ const PROPERTY: Record<PaletteRole, string> = {
   qb: "border-color",
   qm: "background-color",
   m: "background-color",
+  fs: "fill",
   rs: "background-color",
   rt: "color",
   rb: "border-color",
@@ -139,7 +142,7 @@ export class Palette {
     return this.entries[Number(ref.slice(1))]?.color ?? this.tokens.background;
   }
 
-  surface(original: Rgba, role: "s" | "qs" | "rs" = "s"): PaletteEntry {
+  surface(original: Rgba, role: "s" | "qs" | "rs" | "fs" = "s"): PaletteEntry {
     return this.get(role, "surface", original, PAGE_SURFACE);
   }
 
