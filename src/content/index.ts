@@ -1,26 +1,29 @@
 import {
   hostnamePreferenceKey,
+  matchSiteRule,
   normalizeThemeConfig,
   resolveAppearance,
   themeConfigsEqual,
 } from "../shared/config";
-import { getBrowserApi, type ContentStatus } from "../shared/extension-api";
 import {
-  loadPreferences,
-  preferencesFromStorageChange,
-} from "../shared/preferences";
+  getBrowserApi,
+  topHostnameFromAncestorOrigins,
+  type ContentStatus,
+  type PageState,
+} from "../shared/extension-api";
+import { preferencesFromStorageChange, readPreferences } from "../shared/preferences";
 import type { DarkrPreferences, ThemeConfig } from "../shared/types";
+import { removeLeftovers, TAKEOVER_EVENT } from "./takeover";
 import { ThemeEngine } from "./theme-engine";
 
 declare global {
   interface Window {
-    __DARKR_CONTENT__?: boolean;
+    /** Present once a content script runs in this isolated world. */
+    __DARKR_INSTANCE__?: { alive(): boolean };
   }
 }
 
-if (!window.__DARKR_CONTENT__) {
-  window.__DARKR_CONTENT__ = true;
-
+if (!window.__DARKR_INSTANCE__?.alive()) {
   const browser = getBrowserApi();
   const engine = new ThemeEngine();
   let currentConfig: ThemeConfig | null = null;
@@ -29,19 +32,59 @@ if (!window.__DARKR_CONTENT__) {
   // Whether stored preferences currently allow theming this page. Popup
   // previews must not override a paused extension or a blocked site.
   let themingAllowed = false;
+  // Set once the extension context is invalidated (reload/update) or a newer
+  // content script has taken the page over. The instance then does nothing.
+  let orphaned = false;
+  // Whether this instance has cleared the page of an earlier one's marks.
+  let claimed = false;
+  window.__DARKR_INSTANCE__ = {
+    alive: () => !orphaned && (!browser || Boolean(browser.runtime.id)),
+  };
 
-  const hostname = hostnamePreferenceKey(location.hostname);
+  // Preferences are resolved against the top-level site for every frame, so a
+  // site's rule (or Never) also governs the frames it embeds. In a subframe the
+  // top site comes from `location.ancestorOrigins` where the browser has it
+  // (Chromium); otherwise (Safari, opaque origins) the background answers from
+  // the sender's tab URL.
+  const isTopFrame = window === window.top;
+  let topHostname: string | null = isTopFrame
+    ? location.hostname
+    : topHostnameFromAncestorOrigins(
+        (location as Location & { ancestorOrigins?: DOMStringList }).ancestorOrigins,
+      );
+  const topHostnameReady: Promise<void> =
+    topHostname !== null || !browser
+      ? Promise.resolve()
+      : browser.runtime
+          .sendMessage<{ hostname?: string } | undefined>({ type: "darkr:get-top-host" })
+          .then((response) => {
+            topHostname = response?.hostname || location.hostname;
+          })
+          .catch(() => {
+            topHostname = location.hostname;
+          });
+  const hostname = hostnamePreferenceKey(topHostname ?? location.hostname);
 
   // Preferences live in asynchronous extension storage, so at document_start
   // the page would paint unthemed for a few frames. Hold painting until the
   // first resolution, with a hard timeout so a stalled storage call can never
   // leave a page blank.
   const PREPAINT_ID = "darkr-prepaint";
-  const PREPAINT_TIMEOUT_MS = 400;
+  const PREPAINT_TIMEOUT_MS = 250;
   let prepaintStyle: HTMLStyleElement | null = null;
   let prepaintTimer: number | null = null;
   const holdPainting = (): void => {
-    if (!browser || !document.documentElement) {
+    // Subframes (ads, embeds, viewers) are not held: only the top document
+    // flashes visibly, and hiding every frame delays unrelated content.
+    // Nothing to flash on non-HTML documents (images, text, PDFs, SVG) or when
+    // the script was injected after the page had already loaded.
+    if (
+      !browser ||
+      !isTopFrame ||
+      !document.documentElement ||
+      document.contentType !== "text/html" ||
+      document.readyState === "complete"
+    ) {
       return;
     }
     prepaintStyle = document.createElement("style");
@@ -64,6 +107,10 @@ if (!window.__DARKR_CONTENT__) {
     typeof window.matchMedia === "function"
       ? window.matchMedia("(prefers-color-scheme: dark)")
       : null;
+  // Under forced colors the user's own high-contrast palette must win, so
+  // Darkr applies nothing. Browsers without the media feature report no match.
+  const forcedColorsQuery =
+    typeof window.matchMedia === "function" ? window.matchMedia("(forced-colors: active)") : null;
   const isSystemDark = (): boolean => systemDarkQuery?.matches ?? true;
   let latestPreferences: DarkrPreferences | null = null;
 
@@ -84,20 +131,63 @@ if (!window.__DARKR_CONTENT__) {
   };
 
   const applyResolvedPreferences = async (): Promise<void> => {
-    if (!browser) {
+    teardownIfOrphaned();
+    if (!browser || orphaned) {
       return;
     }
-    const preferences = await loadPreferences(browser.storage.local);
+    const [preferences] = await Promise.all([
+      readPreferences(browser.storage.local),
+      topHostnameReady,
+    ]);
     syncToPreferences(preferences);
   };
 
+  // Lets the background show per-tab state on the toolbar icon. Only the top
+  // frame speaks for the tab, and a missing background is not an error.
+  let reportedState = "";
+  const reportState = (state: PageState): void => {
+    if (!isTopFrame || !browser?.runtime.id || state === reportedState) {
+      return;
+    }
+    reportedState = state;
+    browser.runtime.sendMessage({ type: "darkr:state", state }).catch(() => undefined);
+  };
+
   const syncToPreferences = (preferences: DarkrPreferences): void => {
+    if (orphaned) {
+      return;
+    }
     latestPreferences = preferences;
-    const resolved = resolveAppearance(preferences, location.hostname, {
+    if (topHostname === null) {
+      // The top-level host is still being resolved; the initial load applies
+      // the latest preferences once it is known.
+      return;
+    }
+    claimPage();
+    if (!hostnamePreferenceKey(topHostname)) {
+      reportState("unavailable");
+      // A host that cannot be keyed is "unavailable" in the popup; theming it
+      // would leave the user with a page they cannot control.
+      themingAllowed = false;
+      engine.clear();
+      currentConfig = null;
+      return;
+    }
+    const resolved = resolveAppearance(preferences, topHostname, {
       systemDark: isSystemDark(),
     });
-    themingAllowed = resolved.enabled;
-    if (resolved.enabled) {
+    // The one rule a frame's own host keeps: Never leaves that frame alone
+    // wherever it is embedded (a PDF viewer on a document host, say).
+    const ownHost = isTopFrame ? "" : hostnamePreferenceKey(location.hostname);
+    const frameOptedOut = ownHost !== "" && matchSiteRule(preferences, ownHost)?.policy === "block";
+    // A site can also ask for its embedded frames to be left alone.
+    const frameSkipped =
+      !isTopFrame && matchSiteRule(preferences, topHostname)?.skipFrames === true;
+    const enabled =
+      resolved.enabled && !forcedColorsQuery?.matches && !frameOptedOut && !frameSkipped;
+    themingAllowed = enabled;
+    reportState(enabled ? "on" : resolved.policy === "block" ? "off-site" : "paused");
+    if (enabled) {
       applyConfig(resolved.config, resolved.overrideNativeDark);
     } else {
       engine.clear();
@@ -110,6 +200,12 @@ if (!window.__DARKR_CONTENT__) {
   const initialLoad = applyResolvedPreferences()
     .catch(() => undefined)
     .finally(releasePainting);
+
+  forcedColorsQuery?.addEventListener("change", () => {
+    if (latestPreferences) {
+      syncToPreferences(latestPreferences);
+    }
+  });
 
   // "Automatic" sites can follow the operating system's appearance.
   systemDarkQuery?.addEventListener("change", () => {
@@ -172,19 +268,9 @@ if (!window.__DARKR_CONTENT__) {
         semanticActive: engine.status.semanticActive,
         nativeDark: engine.status.nativeDark,
         active: engine.status.active,
-        permissionWarning: !browser,
       };
       sendResponse(status);
       return false;
-    }
-
-    if (message.type === "darkr:refresh") {
-      // Always answer, even if storage is unavailable (for example after the
-      // extension was reloaded), so the popup is never left waiting.
-      void applyResolvedPreferences()
-        .then(() => sendResponse({ ok: true }))
-        .catch(() => sendResponse({ ok: false }));
-      return true;
     }
 
     return false;
@@ -211,11 +297,64 @@ if (!window.__DARKR_CONTENT__) {
     { passive: true },
   );
 
-  window.addEventListener(
-    "pagehide",
-    () => engine.suspend(),
-    { passive: true },
-  );
+  // After an extension reload or update this script is orphaned: its storage
+  // and messaging calls throw and it never hears about preference changes.
+  // Detect that on the next sign of life, put the page back and stop.
+  // A newer script that has taken over has already stopped this one (see
+  // yieldToSuccessor), so this never strips marks that belong to another.
+  function teardownIfOrphaned(): void {
+    if (orphaned || !browser || browser.runtime.id) {
+      return;
+    }
+    engine.destroy();
+    stop();
+  }
+
+  // Another content script owns the page now: go quiet, and leave every
+  // attribute it may have written alone.
+  function yieldToSuccessor(): void {
+    if (orphaned) {
+      return;
+    }
+    engine.abandon();
+    stop();
+  }
+
+  function stop(): void {
+    orphaned = true;
+    currentConfig = null;
+    themingAllowed = false;
+    latestPreferences = null;
+    if (livePreviewTimer !== null) {
+      window.clearTimeout(livePreviewTimer);
+      livePreviewTimer = null;
+    }
+    releasePainting();
+    document.removeEventListener("visibilitychange", teardownIfOrphaned);
+    window.removeEventListener("focus", teardownIfOrphaned);
+    document.removeEventListener(TAKEOVER_EVENT, yieldToSuccessor);
+  }
+
+  // Run once, just before this instance first writes to the page: stop whoever
+  // was here before and remove what they left, so detection sees the page's own
+  // colours.
+  function claimPage(): void {
+    if (claimed) {
+      return;
+    }
+    claimed = true;
+    document.removeEventListener(TAKEOVER_EVENT, yieldToSuccessor);
+    document.dispatchEvent(new Event(TAKEOVER_EVENT));
+    document.addEventListener(TAKEOVER_EVENT, yieldToSuccessor);
+    if (removeLeftovers(document)) {
+      engine.guardAgainstLegacy();
+    }
+  }
+  document.addEventListener(TAKEOVER_EVENT, yieldToSuccessor);
+  document.addEventListener("visibilitychange", teardownIfOrphaned);
+  window.addEventListener("focus", teardownIfOrphaned);
+
+  window.addEventListener("pagehide", () => engine.suspend(), { passive: true });
 
   function schedulePreview(config: ThemeConfig): void {
     if (livePreviewTimer !== null) {

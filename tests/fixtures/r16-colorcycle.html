@@ -1,0 +1,8 @@
+<!doctype html><html><head><meta charset="utf-8"><title>R-16 colour cycle</title>
+<style>body{background:#fff;color:#111;font-family:system-ui;padding:16px}#hero{padding:20px}</style></head><body>
+<div id="hero"><p>Hero text</p></div>
+<header id="hdr" style="padding:10px"><span>Sticky header</span></header>
+<script>
+window.cycle=(ms)=>new Promise(done=>{const start=performance.now();const f=(t)=>{const h=Math.floor((t-start)/4)%360;document.getElementById('hero').style.backgroundColor=`hsl(${h} 70% 92%)`;const a=Math.min(1,((t-start)%2000)/2000);document.getElementById('hdr').style.backgroundColor=`rgba(255,255,255,${a.toFixed(3)})`;if(t-start<ms) requestAnimationFrame(f); else done();};requestAnimationFrame(f);});
+window.rules=()=>document.getElementById('darkr-theme-styles').sheet.cssRules.length;
+</script></body></html>

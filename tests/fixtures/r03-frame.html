@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>R-03 frame</title>
+    <style>body { background: #fff; color: #111; font-family: system-ui; }</style>
+  </head>
+  <body>
+    <h1>LMS page</h1>
+    <iframe id="viewer" width="700" height="700"></iframe>
+    <script>
+      document.getElementById("viewer").src =
+        `${location.protocol}//localhost:${location.port}/r03-viewer`;
+    </script>
+  </body>
+</html>

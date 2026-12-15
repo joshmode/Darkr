@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import {
   colorForContrast,
   contrastRatio,
@@ -16,7 +17,6 @@ import type { ThemeConfig } from "./types";
 
 export interface ThemeTokens {
   mode: Exclude<ThemeConfig["mode"], "original">;
-  isSemantic: boolean;
   scheme: "dark" | "light" | "normal";
   background: Rgb;
   raised: Rgb;
@@ -51,7 +51,6 @@ const DARK_BACKGROUND_ANCHORS: ReadonlyArray<{
 
 const OFF_WHITE = rgb(247, 244, 237);
 const WARM_BLACK = rgb(34, 27, 21);
-const COOL_BLACK = rgb(25, 27, 30);
 
 function backgroundForDarkness(value: number): Rgb {
   const position = clamp(value);
@@ -67,10 +66,9 @@ function backgroundForDarkness(value: number): Rgb {
       return interpolateHex(start.color, end.color, amount);
     }
   }
-  return hexToRgb(DARK_BACKGROUND_ANCHORS.at(-1)?.color ?? "#a4a5aa") ?? rgb(
-    164,
-    165,
-    170,
+  return (
+    hexToRgb(DARK_BACKGROUND_ANCHORS[DARK_BACKGROUND_ANCHORS.length - 1]?.color ?? "#a4a5aa") ??
+    rgb(164, 165, 170)
   );
 }
 
@@ -94,12 +92,7 @@ function buildSemanticTokens(
 ): ThemeTokens {
   const direction = preferredTextDirection(background);
   const textBase = textBaseForDirection(direction);
-  const text = colorForContrast(
-    textBase,
-    background,
-    primaryContrast,
-    direction,
-  );
+  const text = colorForContrast(textBase, background, primaryContrast, direction);
   const muted = colorForContrast(
     mixRgb(text, background, 0.25),
     background,
@@ -127,11 +120,7 @@ function buildSemanticTokens(
   const linkTarget = Math.max(4.6, Math.min(primaryContrast, 8.5));
   const link = ensureContrast(accentBase, background, linkTarget, direction);
   const visitedBase =
-    mode === "dark"
-      ? rgb(191, 154, 235)
-      : mode === "sepia"
-        ? rgb(107, 58, 91)
-        : rgb(101, 66, 122);
+    mode === "dark" ? rgb(191, 154, 235) : mode === "sepia" ? rgb(107, 58, 91) : rgb(101, 66, 122);
   const visited = ensureContrast(visitedBase, background, linkTarget, direction);
   const selection =
     mode === "dark"
@@ -141,7 +130,6 @@ function buildSemanticTokens(
 
   return {
     mode,
-    isSemantic: true,
     scheme,
     background,
     raised,
@@ -218,12 +206,7 @@ function buildWarmTokens(config: ThemeConfig): ThemeTokens {
   );
   const warmText = mixRgb(rgb(23, 22, 20), rgb(67, 42, 20), warmth * 0.72);
   tokens.text = ensureContrast(warmText, background, 8.5, "dark");
-  tokens.muted = ensureContrast(
-    mixRgb(warmText, background, 0.38),
-    background,
-    4.6,
-    "dark",
-  );
+  tokens.muted = ensureContrast(mixRgb(warmText, background, 0.38), background, 4.6, "dark");
   tokens.codeText = tokens.text;
   return tokens;
 }
@@ -232,7 +215,6 @@ function buildGrayscaleTokens(config: ThemeConfig): ThemeTokens {
   const neutral = rgb(128, 128, 128);
   return {
     mode: "grayscale",
-    isSemantic: false,
     scheme: "normal",
     background: neutral,
     raised: neutral,
@@ -311,22 +293,22 @@ export function tokenContrastSummary(tokens: ThemeTokens): {
 }
 
 export function warmthDescription(value: number): string {
-  if (value <= 5) return "Original";
-  if (value < 35) return "Subtle";
-  if (value < 70) return "Creamy";
-  return "Warm ivory";
+  if (value <= 5) return t("warmthOriginal", "Original");
+  if (value < 35) return t("levelSubtle", "Subtle");
+  if (value < 70) return t("warmthCreamy", "Creamy");
+  return t("warmthIvory", "Warm ivory");
 }
 
 export function darknessDescription(value: number): string {
-  if (value <= 3) return "OLED black";
-  if (value < 18) return "Near black";
-  if (value < 45) return "Charcoal";
-  if (value < 72) return "Dark grey";
-  return "Light grey";
+  if (value <= 3) return t("darkOled", "OLED black");
+  if (value < 18) return t("darkNearBlack", "Near black");
+  if (value < 45) return t("darkCharcoal", "Charcoal");
+  if (value < 72) return t("darkGrey", "Dark grey");
+  return t("darkLightGrey", "Light grey");
 }
 
 export function contrastDescription(value: number): string {
-  if (value < 30) return "Soft";
-  if (value < 70) return "Balanced";
-  return "High";
+  if (value < 30) return t("contrastSoft", "Soft");
+  if (value < 70) return t("contrastBalanced", "Balanced");
+  return t("contrastHigh", "High");
 }

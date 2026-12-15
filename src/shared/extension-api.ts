@@ -1,9 +1,13 @@
 import type { ThemeConfig } from "./types";
 
 export interface RuntimeMessage {
-  type: "darkr:preview" | "darkr:get-status" | "darkr:refresh";
+  type: "darkr:preview" | "darkr:get-status" | "darkr:get-top-host" | "darkr:state";
   config?: ThemeConfig;
+  /** For darkr:state: what the toolbar should show for the sending tab. */
+  state?: PageState;
 }
+
+export type PageState = "on" | "off-site" | "paused" | "unavailable";
 
 export interface StorageChange {
   newValue?: unknown;
@@ -11,12 +15,7 @@ export interface StorageChange {
 }
 
 export interface StorageChangedEvent {
-  addListener(
-    listener: (
-      changes: Record<string, StorageChange>,
-      areaName: string,
-    ) => void,
-  ): void;
+  addListener(listener: (changes: Record<string, StorageChange>, areaName: string) => void): void;
 }
 
 export interface ContentStatus {
@@ -25,7 +24,6 @@ export interface ContentStatus {
   active: boolean;
   semanticActive: boolean;
   nativeDark: boolean;
-  permissionWarning: boolean;
 }
 
 export interface BrowserApi {
@@ -43,15 +41,14 @@ export interface BrowserApi {
       ): void;
     };
   };
+  i18n?: { getMessage(key: string, substitutions?: string[]): string };
   tabs: {
+    reload(tabId: number): Promise<void>;
     query(query: {
       active: boolean;
       currentWindow: boolean;
     }): Promise<Array<{ id?: number; url?: string; title?: string }>>;
-    sendMessage<TResponse>(
-      tabId: number,
-      message: RuntimeMessage,
-    ): Promise<TResponse>;
+    sendMessage<TResponse>(tabId: number, message: RuntimeMessage): Promise<TResponse>;
   };
   runtime: {
     id?: string;
@@ -59,13 +56,14 @@ export interface BrowserApi {
     openOptionsPage(): Promise<void>;
     getURL(path: string): string;
     getManifest(): { version: string; name?: string };
+    sendMessage<TResponse>(message: RuntimeMessage): Promise<TResponse>;
     onMessage: {
       addListener(
         listener: (
           message: RuntimeMessage,
           sender: unknown,
           sendResponse: (response: unknown) => void,
-        ) => boolean | void,
+        ) => boolean | undefined,
       ): void;
     };
   };
@@ -96,10 +94,23 @@ export function hostnameFromUrl(url: string | undefined): string {
   }
   try {
     const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:"
-      ? parsed.hostname
-      : "";
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.hostname : "";
   } catch {
     return "";
   }
+}
+
+/**
+ * Hostname of the top-level site as reported by `location.ancestorOrigins`
+ * (the last entry is the top-level origin). Returns null when the list is
+ * missing (Safari, Firefox) or unusable (opaque "null" origins from sandboxed
+ * frames), so callers can fall back to asking the background.
+ */
+export function topHostnameFromAncestorOrigins(
+  origins: ArrayLike<string> | null | undefined,
+): string | null {
+  if (!origins || origins.length === 0) {
+    return null;
+  }
+  return hostnameFromUrl(origins[origins.length - 1]) || null;
 }

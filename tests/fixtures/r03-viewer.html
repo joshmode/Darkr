@@ -1,0 +1,49 @@
+<!doctype html><html><head><meta charset="utf-8"><title>R-03 viewer</title>
+<style>
+body{background:#525659;color:#111;font-family:system-ui;margin:0;padding:16px}
+.toolbar{background:#f9f9fa;color:#0c0c0d;padding:6px}
+.page{position:relative;width:600px;height:360px;background-color:#fff;margin:12px auto;border:9px solid transparent;background-clip:content-box}
+.page canvas{position:absolute;left:0;top:0}
+.textLayer{position:absolute;inset:0;opacity:.2;line-height:1}
+.textLayer span{position:absolute;color:transparent;white-space:pre;font:20px serif}
+.textLayer .highlight{background-color:rgb(180,0,170);border-radius:4px}
+.textLayer .highlight.selected{background-color:rgb(0,100,0)}
+.annotationLayer{position:absolute;inset:0}
+.annotationLayer input{position:absolute;left:20px;top:200px;width:260px;height:24px;background-color:rgba(0,54,255,.13);border:1px solid transparent;color:#000;font:16px sans-serif}
+.hl{position:absolute;left:16px;top:20px;width:200px;height:28px;background:#ffeb3b;mix-blend-mode:multiply}
+/* The same kind of highlight outside any viewer page (R-12). */
+.loose-hl{background:#ffeb3b;mix-blend-mode:multiply;padding:4px}
+/* pdf2htmlEX-like and a page whose canvas arrives after load. */
+.sheet{position:relative;width:400px;height:200px;background:#fff;margin:12px auto}
+.sheet img{width:100%;height:100%;display:block}
+.sheet div{position:absolute;left:10px;top:10px;color:#111}
+#lazy canvas{display:block}
+.freetext{position:absolute;left:320px;top:200px;color:#000;font:16px sans-serif}
+svg.ink{position:absolute;left:0;top:0}
+</style></head><body>
+<div class="toolbar">Toolbar <button>Next</button></div>
+<div class="page" id="pg"><canvas id="cv" width="600" height="360"></canvas>
+ <div class="textLayer"><span style="left:20px;top:22px">Canvas page text line one</span><span style="left:20px;top:62px">Find <span class="highlight" id="fh">match</span> here</span></div>
+ <div class="hl" id="hl"></div>
+ <svg class="ink" width="600" height="360"><path id="ink" d="M20 300 C 120 250, 220 350, 320 290" stroke="#000" stroke-width="3" fill="none"/></svg>
+ <section class="annotationLayer"><input id="field" value="Student typed answer"></section>
+ <div class="freetext" id="ft">FreeText comment</div>
+</div>
+<div class="loose-hl" id="loose">Highlighted sentence</div>
+<div class="sheet" id="sheet"><img alt="" src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='200'><rect width='400' height='200' fill='%23fff'/></svg>"><div id="sheet-text">Positioned page text</div></div>
+<div class="sheet" id="lazy"><div id="lazy-text">Comment on a page rendered later</div></div>
+<div class="card" id="card" style="background:#fff;padding:8px"><p id="card-text" style="color:#222">An ordinary card is still themed.</p></div>
+<script>
+setTimeout(() => {
+  const late = document.createElement("canvas");
+  late.width = 400;
+  late.height = 200;
+  const g = late.getContext("2d");
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, 400, 200);
+  document.getElementById("lazy").prepend(late);
+  document.getElementById("lazy").dataset.ready = "yes";
+}, 700);
+const c=document.getElementById('cv').getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,600,360);c.fillStyle='#000';c.font='20px serif';c.fillText('Canvas page text line one',20,40);c.fillText('Find match here',20,80);c.fillText('Q1: answer field below',20,190);
+</script>
+</body></html>

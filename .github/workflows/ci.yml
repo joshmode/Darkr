@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # Pinned: on ubuntu-latest (26.04) the image's Microsoft apt source returns
+    # 403, so `playwright install --with-deps` fails at apt-get update.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The update tests build the released version from history.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      # The extension needs a headed-capable Chromium; headless "new" mode
+      # loads extensions, so no display server is required.
+      - run: npm run test:e2e
+      - run: npm run test:contrast
+      # Budgets in tests/performance.mjs are wide margins over healthy numbers.
+      - run: npm run test:perf
+      - name: Upload e2e screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: test-results/
+          if-no-files-found: ignore
