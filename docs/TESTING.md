@@ -18,7 +18,17 @@ This runs:
   editor protection, native-dark preservation, dynamic DOM content, site
   policies, and cleanup
 
-`npm run test:perf` measures startup application time and long-page scan cost.
+`npm run test:perf` asserts performance budgets (class and style churn on a
+20,000-element page, long tasks while theming 12,000 cards, configuration
+changes on a large page) and exits non-zero when one is exceeded. The budgets are
+wide margins over healthy numbers so slow machines do not flake. `npm run
+test:contrast` checks the popup and settings palettes.
+
+The update cases (`tests/e2e/update.cases.mjs`) load the built extension in a
+fresh Chromium with remote debugging and replace it in place with CDP
+`Extensions.loadUnpacked`, so the old and the new content script really coexist
+in an open tab (same version, a bumped version, and 2.0.0 built from commit
+`15d2a9f`, which needs the full git history; CI checks out with `fetch-depth: 0`).
 
 The Chromium suite lives in `tests/e2e/` (`core.cases.mjs` for product
 behaviour, `defects.cases.mjs` for regression cases named after the findings).
@@ -45,6 +55,9 @@ Load `dist/chrome-extension` unpacked and check:
 | Webmail composer / CMS editor | Sent or saved HTML contains no `data-darkr` or `--darkr` |
 | Print preview | Page prints with the author's colours |
 | Site with a dark-mode toggle | Darkr stands down / returns within a second of the toggle |
+| PDF.js viewer (mozilla.github.io/pdf.js) | Toolbar icons visible; annotation fields, ink and FreeText readable on the white page; find highlights keep their colour |
+| Diagram (Mermaid, draw.io) | Node text readable on its node |
+| Extension update with a themed tab open | Reload the unpacked extension: one Darkr sheet, tab still themed, no reload needed |
 
 Also verify:
 

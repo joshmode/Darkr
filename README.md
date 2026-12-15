@@ -56,7 +56,7 @@ install notes.
 | `src/content/` | Page theming engine (content script) |
 | `src/popup/`, `src/options/`, `src/welcome/` | Toolbar popup, settings page, first-run welcome page |
 | `src/background/` | Service worker (welcome page, toolbar badge, keyboard shortcuts, top-site lookup for frames) |
-| `src/_locales/` | Manifest strings (English) |
+| `src/_locales/` | All UI strings and manifest strings: English, Spanish, French |
 | `tests/e2e/` | Browser test cases and fixtures (`tests/fixtures/`) |
 | `src/shared/` | Colour math, theme tokens, preference model |
 | `build.mjs` | esbuild bundler; `DARKR_MANIFEST`, `DARKR_OUT`, `DARKR_BROWSERS` let other hosts reuse the sources |
@@ -80,7 +80,8 @@ leaves a valid hostname, so `www.example.com` shares `example.com` while
 
 Site entries store only fields that differ from global defaults. Each saved site
 can also carry one of three policies. The popup's switch sets **Never** (off) or
-back to **Automatic**; **Always** is set from Settings:
+back to **Automatic** (or **Always**, when Darkr is paused and you switch a site
+on); **Always** can also be set from Settings:
 
 - **Automatic** (the default for every site) follows the global on/off switch,
   or — if you choose *System appearance* in Settings — themes only while your
@@ -93,8 +94,13 @@ back to **Automatic**; **Always** is set from Settings:
 The site in the address bar governs everything embedded in it. A page's policy,
 site overrides and native-dark choice apply to all of its frames, whichever host
 a frame is served from, so setting a site to **Never** also leaves an embedded
-document viewer or video player on another host untouched. A frame's own
-hostname is never consulted. Frames without a network address of their own
+document viewer or video player on another host untouched.
+
+One rule belongs to the frame itself: a **Never** rule on a frame's own host
+leaves that frame alone wherever it is embedded. Setting `canvadocs.example` to
+Never keeps its viewer unthemed inside a themed learning-management page, while
+every other rule (Always, Automatic, overrides, native-dark choice) still comes
+from the site in the address bar. Frames without a network address of their own
 (`about:blank`, `srcdoc`, `blob:`, `data:`) are covered too, so they match the
 page around them.
 
@@ -109,7 +115,7 @@ frames are not held.
 
 ## Shortcuts and toolbar
 
-- <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> turns Darkr on or off for the
+- <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> (<kbd>Option</kbd> on a Mac) turns Darkr on or off for the
   current site; <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> pauses or resumes
   it everywhere. Rebind them at `chrome://extensions/shortcuts`.
 - The toolbar icon shows an **off** badge on tabs where Darkr is off for the
@@ -134,10 +140,16 @@ explicitly selected grayscale effect.
 
 ## Known limitations
 
-- Canvas-rendered applications cannot be recolored. Frames are themed by their
+- Canvas-rendered applications cannot be recolored, and SVG, canvas and image
+  content keeps its own colours. Pages painted by a canvas or an image (PDF
+  viewers, scanned documents) and the text, form fields and annotations laid
+  over them are left as the author drew them, so they stay readable on the
+  white page that is really there. Diagrams drawn in SVG get their labelled
+  shapes darkened and their labels re-contrasted. Frames are themed by their
   own copy of Darkr, following the top-level site's rule.
 - Gradients and images are not remapped; text over them is kept readable
-  instead. Hover, focus and active colours are themed only when they come from
+  instead (elements with a filling `url()` background image keep the author's
+  colours). A background image on `<body>` itself is not handled. Hover, focus and active colours are themed only when they come from
   style sheets the browser lets Darkr read (same-origin or CORS-enabled);
   cross-origin sheets would need a network fetch, which Darkr never makes.
 - Closed shadow roots cannot be styled. Open shadow roots receive a style sheet.
@@ -145,5 +157,9 @@ explicitly selected grayscale effect.
   semantic colors; Darkr preserves author inline edits rather than repeatedly
   overriding them.
 - Restricted pages (`chrome://`, the Web Store) are not supported.
-- Shadow roots attached after their host was inspected are not picked up until
-  the page is refreshed.
+- After an extension update, tabs that were open keep the previous version's
+  script running quietly until they are reloaded; the new version takes over
+  the page without a reload. Anything 2.0.0 left behind is removed.
+- Rich-text editors: Darkr never writes into editable content, so colours
+  applied there are re-stated through the style sheet, keyed on the markup as it
+  is. Two elements with the same tag, classes and inline style are treated alike.

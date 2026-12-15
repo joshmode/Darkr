@@ -7,7 +7,7 @@ Reviewed at commit `15d2a9f` (17 Nov 2026). Scope: everything under `src/`, `tes
 - Severity: **P0** breaks the core promise on ordinary pages · **P1** visible breakage on common patterns, or data leaving the page altered · **P2** robustness, performance, UX friction · **P3** cleanup.
 - Evidence: **[repro]** means I loaded the built extension in headless Chromium against a small fixture page and measured the result. **[code]** means it follows from reading the source and was not run.
 
-**Status.** Every finding in sections 3 and 4 and the release gaps in section 5 is addressed on this branch; see each entry for its commit. Not exercised, because they need accounts or a real browser profile: signed-in apps such as web mail, the browser's real print preview, Incognito, and Safari (see docs/TESTING.md and docs/SAFARI-HANDOFF.md). The Spanish and French strings are machine-drafted.
+**Status.** Every finding in sections 3 and 4 and the release gaps in section 5 is addressed on this branch; see each entry for its commit. A second, production-readiness review (R-01 to R-26) was done afterwards; its fixes are listed in CHANGELOG.md under 2.1.0. Not exercised, because they need accounts or a real browser profile: signed-in apps such as web mail, the browser's real print preview, Incognito, and Safari (see docs/TESTING.md and docs/SAFARI-HANDOFF.md). The Spanish and French strings are machine-drafted.
 
 Baseline: `npm run check` passes (typecheck, 87 unit tests, package, manifest checks). I did not run `npm run test:e2e` or `test:perf`. Nothing in the repo was changed apart from adding this file and `HANDBOOK.md`.
 
@@ -159,7 +159,7 @@ A host with an underscore normalises to `""`; the content script falls through t
 
 - Dead code: `hostStyleChanged` is always false after the early return ([:874-881](src/content/theme-engine.ts:874), [:920](src/content/theme-engine.ts:920), [:933](src/content/theme-engine.ts:933)); `cleanupElement`'s second parameter; `tokenColorFromVariable` only ever matches under jsdom; `ThemeTokens.isSemantic`; `ContentStatus.permissionWarning` (always false) and most of `ContentStatus`; the `darkr:refresh` message has no sender.
 - Unused exports: `isNeutralColor`, `safeHex`, `contrastSummary`, `fallbackSurface`, `cloneThemeConfig`, `resolvedThemeConfig`, `setSiteOverride`, `mixRgbContinuous`. Unused CSS: `.app-mark`, duplicated `.brand` blocks in `popup.css`.
-- Root variables are set both inline on `<html>` and in the stylesheet; the inline copy is redundant.
+- Root variables are set both inline on `<html>` and in the stylesheet; the inline copy is redundant. **Fixed in 2.1.0:** the variables now live only in the style sheet (a review found this item was still open).
 - `schemaVersion` is written but never read; there is no migration hook.
 - `loadPreferences` falls back to defaults on a storage error, which themes pages for a user who had Darkr paused.
 

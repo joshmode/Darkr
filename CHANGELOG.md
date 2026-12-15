@@ -2,6 +2,47 @@
 
 ## 2.1.0 - 2026-12-15
 
+### Fixed (production-readiness review)
+- **Updating the extension no longer breaks open tabs (R-01).** The newly
+  injected script announces itself with a DOM event; the older one stops without
+  touching the page, and the new one clears what 2.0.0 or an earlier instance
+  left behind before it reads the page's colours.
+- Toolbar icons drawn with `mask-image` stay visible (R-02).
+- Pages painted by a canvas or image (PDF viewers) and the form fields, ink and
+  comments laid over them keep readable colours; `mix-blend-mode` highlights and
+  PDF.js find highlights are left as authored (R-03, R-12, R-18).
+- Labelled SVG diagrams and SVG-rendered pages are readable (R-04); `currentColor`
+  SVG icons follow the text colour and `:hover` again (R-21).
+- Rich-text editors: the editable root carries the text colour, and colours
+  applied inside are restated through the style sheet, still without writing
+  into editable content (R-05).
+- Darkr's rules sit in a cascade layer, so author `!important` rules with ID
+  selectors no longer win; inline `!important` backgrounds are left alone (R-06).
+- Migration from schema 1 with Original as the default keeps the sites you had
+  opted in themed (R-07).
+- Class/ARIA toggles, scroll-variable churn on `<html>`, refreshes and
+  configuration previews no longer cost whole-document recalculations or
+  repeated native-dark detection (R-08, R-09, R-17); no flash of unthemed cards
+  after DOMContentLoaded (R-10).
+- Text over `url()` background images keeps the author's colours (R-11).
+- A **Never** rule on a frame's own host leaves that frame alone (R-13).
+- Importing a file that is not a Darkr export is refused (R-14).
+- Colour-animating pages cannot grow the style sheet without bound (R-16).
+- The popup shows and edits inherited subdomain rules and keeps their policy
+  (R-19), and explains a locked "All sites" scope and a natively dark page (R-25).
+- State rules that start at the root (`html.dark a:hover`) match, and a new
+  style sheet only appends its rules (R-20).
+- The preview "Page" label and the welcome sample are translated; shortcut hints
+  say Option on a Mac (R-22).
+
+### Changed (review)
+- Version 2.1.0; `check-manifest-version` also requires a dated changelog entry
+  and a version newer than any `vX.Y.Z` release tag (R-15).
+- `tests/performance.mjs` asserts budgets; CI also runs `test:contrast` and
+  `test:perf` (R-24).
+- Theme variables are no longer written inline on `<html>`.
+- No `Object.hasOwn` / `Array.prototype.at`; Safari baseline documented (R-26).
+
 ### Fixed
 - Text inside cards, headers and panels was unreadable on first load (E-01).
 - Transparent text (PDF.js text layers, gradient headings) was repainted opaque,

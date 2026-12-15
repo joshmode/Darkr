@@ -28,6 +28,9 @@ jobs:
       # The extension needs a headed-capable Chromium; headless "new" mode
       # loads extensions, so no display server is required.
       - run: npm run test:e2e
+      - run: npm run test:contrast
+      # Budgets in tests/performance.mjs are wide margins over healthy numbers.
+      - run: npm run test:perf
       - name: Upload e2e screenshots
         if: failure()
         uses: actions/upload-artifact@v4

@@ -1359,9 +1359,6 @@ export class ThemeEngine {
     for (const style of this.shadowStyles.values()) {
       style.textContent = buildShadowCss() + this.paletteCss(":host");
     }
-    for (const [name, value] of Object.entries(themeVariables(tokens))) {
-      this.doc.documentElement.style.setProperty(name, value);
-    }
   }
 
   private restyleExistingElements(onlyTokenDependent = false): void {

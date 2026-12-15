@@ -14,8 +14,9 @@ entirely on your device.
 - Choose whether a change applies to this site or to all sites.
 - Dark mode with a continuous background tone (true black to light grey) and a contrast control.
 - Leaves sites that already have a dark appearance alone, unless you choose otherwise.
-- Keyboard shortcuts: Alt+Shift+D (this site), Alt+Shift+P (pause everywhere).
+- Keyboard shortcuts: Alt+Shift+D (this site), Alt+Shift+P (pause everywhere); Option instead of Alt on a Mac.
 - Export and import your settings as a file.
+- Images, canvas and SVG content, and PDF pages shown in a viewer, keep their own colours; only the page around them is themed.
 
 **Privacy**
 
