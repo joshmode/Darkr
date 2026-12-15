@@ -54,7 +54,12 @@ export interface PaletteEntry {
   readonly token: string;
   /** Used by state rules (hover, focus) only; never written to elements. */
   readonly silent: boolean;
+  /** Stands in for every colour past the palette cap: the theme's own token. */
+  readonly overflow?: boolean;
 }
+
+/** A page animating colours must not be able to grow the style sheet without bound. */
+export const MAX_PALETTE_ENTRIES = 1500;
 
 const PROPERTY: Record<PaletteRole, string> = {
   s: "background-color",
@@ -187,10 +192,18 @@ export class Palette {
     surface: SurfaceRef,
     silent = false,
   ): PaletteEntry {
-    const key = `${silent ? "q" : ""}${role}|${kind}|${original ? rgbToCss(original) : ""}|${surface}`;
+    let key = `${silent ? "q" : ""}${role}|${kind}|${original ? rgbToCss(original) : ""}|${surface}`;
     const known = this.byKey.get(key);
     if (known) {
       return known;
+    }
+    const overflow = this.entries.length >= MAX_PALETTE_ENTRIES && original !== null;
+    if (overflow) {
+      key = `${silent ? "q" : ""}${role}|${kind}|overflow`;
+      const shared = this.byKey.get(key);
+      if (shared) {
+        return shared;
+      }
     }
     const id = this.entries.length;
     const entry: PaletteEntry = {
@@ -203,6 +216,7 @@ export class Palette {
       color: { r: 0, g: 0, b: 0 },
       token: `${role}${id}`,
       silent,
+      ...(overflow ? { overflow: true } : {}),
     };
     this.byKey.set(key, entry);
     this.entries.push(entry);
@@ -223,6 +237,14 @@ export class Palette {
       value = rgbToCss(tokens.link);
     } else if (entry.kind === "visited") {
       value = rgbToCss(tokens.visited);
+    } else if (entry.overflow) {
+      value = rgbToCss(
+        entry.kind === "surface"
+          ? tokens.background
+          : entry.kind === "border"
+            ? tokens.border
+            : tokens.text,
+      );
     } else if (!entry.original) {
       value = "transparent";
     } else if (entry.kind === "authored") {

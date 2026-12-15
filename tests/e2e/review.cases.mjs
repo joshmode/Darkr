@@ -242,3 +242,17 @@ test("[R-10] cards in view are never light once the page is themed (no flash aft
     "ends themed",
   );
 });
+
+test("[R-16] a page that animates colours cannot grow the style sheet without bound", async () => {
+  const page = await newPage("/r16-colorcycle");
+  await settle(page);
+  await page.evaluate(() => window.cycle(7000));
+  const rules = await page.evaluate(() => {
+    const count = (list) =>
+      [...list].reduce((sum, rule) => sum + 1 + (rule.cssRules ? count(rule.cssRules) : 0), 0);
+    return count(document.getElementById("darkr-theme-styles").sheet.cssRules);
+  });
+  assert.ok(rules <= 50, `${rules} rules after 7 s of colour animation`);
+  const text = await colorOf(page, "#hero p");
+  assert.ok(luminanceOf(text) > 0.1 || ratioOf(text, "rgb(255, 255, 255)") >= 1, "still readable");
+});

@@ -96,6 +96,8 @@ const MAX_ICON_SIZE = 96;
  * as `.dark`), not for incidental toggles like scroll locks.
  */
 const LARGE_SUBTREE = 300;
+/** More colour changes than this within a second make an element "animated". */
+const ANIMATED_CHANGES = 10;
 /** Flagged elements per batch up to which marks are lifted instead of the root switch. */
 const STRIP_LIMIT = 2500;
 /** Removed-node count after which detached bookkeeping is swept. */
@@ -649,6 +651,9 @@ export class ThemeEngine {
   /** Targets of class / ARIA toggles seen since the last frame. */
   private readonly toggled = new Set<Element>();
   private prioritiseNext = false;
+  /** Inline colour changes per element, and the elements that change too often. */
+  private readonly styleChurn = new WeakMap<Element, { start: number; count: number }>();
+  private animated = new WeakSet<Element>();
   /** Rules for editor content by selector; null when nothing needs restating. */
   private readonly editorRules = new Map<string, EditorRule | null>();
   private readonly dirtyEditors = new Set<Element>();
@@ -1524,6 +1529,7 @@ export class ThemeEngine {
   private isRegionRoot(element: Element): boolean {
     return (
       this.pictures.has(element) ||
+      this.animated.has(element) ||
       element.matches(VIEWER_SELECTOR) ||
       this.inspections.get(element)?.samples.imageFill === true
     );
@@ -2036,6 +2042,26 @@ export class ThemeEngine {
     }
   }
 
+  /**
+   * Counts an inline colour change. An element that keeps changing colour (a
+   * hue cycle, a fade) is left as authored: every frame's colour would
+   * otherwise become a palette entry and a style rule.
+   */
+  private becameAnimated(element: Element): boolean {
+    const now = Date.now();
+    const seen = this.styleChurn.get(element);
+    if (!seen || now - seen.start > 1000) {
+      this.styleChurn.set(element, { start: now, count: 1 });
+      return false;
+    }
+    seen.count += 1;
+    if (seen.count > ANIMATED_CHANGES) {
+      this.animated.add(element);
+      return true;
+    }
+    return false;
+  }
+
   private ownColoursChanged(element: Element, previous: InspectedElement): boolean {
     const next = this.readWithoutMarks([element], () =>
       this.buildInspection(
@@ -2091,6 +2117,7 @@ export class ThemeEngine {
       return;
     }
     if (inlineStyleSignature(element) !== inspection.hostStyleSignature) {
+      this.becameAnimated(element);
       this.cleanupElement(element);
       this.inspections.delete(element);
       this.inspectAndStyle(element);
@@ -2317,6 +2344,9 @@ export class ThemeEngine {
       }
       if (record.type === "attributes" && record.attributeName === "style") {
         const target = record.target as Element;
+        if (this.animated.has(target)) {
+          continue;
+        }
         const inspection = this.inspections.get(target);
         if (inspection) {
           const signature = inlineStyleSignature(target);
@@ -2324,6 +2354,7 @@ export class ThemeEngine {
             // Re-sample in place, synchronously: the observer callback runs
             // before the next paint, so the element never shows the author's
             // colours in between.
+            this.becameAnimated(target);
             this.cleanupElement(target);
             this.inspections.delete(target);
             this.inspectAndStyle(target);
@@ -2580,6 +2611,7 @@ export class ThemeEngine {
     this.pendingMedia.clear();
     this.toggled.clear();
     this.pictures = new WeakSet();
+    this.animated = new WeakSet();
     this.editorRules.clear();
     this.dirtyEditors.clear();
     this.drawings = new WeakMap();
