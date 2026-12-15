@@ -67,7 +67,7 @@ function audit() {
   for (let n = walker.nextNode(); n && judged < 1500; n = walker.nextNode()) {
     if (!n.textContent.trim()) continue;
     const el = n.parentElement;
-    if (!el || !el.getClientRects().length) continue;
+    if (!el?.getClientRects().length) continue;
     const style = getComputedStyle(el);
     if (style.visibility === "hidden" || Number(style.opacity) === 0) continue;
     const fg = parse(style.color);
