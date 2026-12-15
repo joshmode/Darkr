@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   assert,
   colorOf,
+  contrastAgainstAncestor,
   env,
   isThemed,
   luminanceOf,
@@ -335,4 +336,23 @@ test("[R-25] the popup explains a locked All sites scope and a native-dark page"
   const locked = popup.locator('[data-scope="all"]');
   await poll(() => locked.isDisabled(), Boolean, { message: "All sites to be locked" });
   assert.match((await locked.getAttribute("title")) ?? "", /own settings/);
+});
+
+test("[R-11] a url() background on the body keeps the page and its text as authored", async () => {
+  const page = await newPage("/r11-body-image");
+  await settle(page);
+  assert.ok(
+    (await page.evaluate(() => getComputedStyle(document.body).backgroundImage)).includes("url("),
+    "body image kept",
+  );
+  assert.ok(
+    luminanceOf(await colorOf(page, "body", "backgroundColor")) > 0.5,
+    "body colour not darkened",
+  );
+  // Text straight on the page is judged against the light page, not a dark surface.
+  assert.ok(
+    (await contrastAgainstAncestor(page, "#p", "body")) >= 4.5,
+    "text on the textured page",
+  );
+  assert.ok((await contrastAgainstAncestor(page, "#c", ".card")) >= 4.5, "text on a card");
 });
