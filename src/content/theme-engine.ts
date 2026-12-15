@@ -58,7 +58,11 @@ const OBSERVED_ATTRIBUTES = [
 ];
 const RESAMPLE_ATTRIBUTES = new Set(["class", "aria-expanded", "aria-hidden", "data-state"]);
 const ROOT_WATCHED_ATTRIBUTES = [ROOT_ATTRIBUTE, "class", "data-theme", "data-color-mode", "style"];
-const REDETECT_DELAY_MS = 150;
+/** Quiet time before native-dark detection reruns, and the longest it may be put off. */
+const REDETECT_DELAY_MS = 400;
+const REDETECT_MAX_WAIT_MS = 1500;
+/** Inline properties of <html>/<body> that can change the page's own colours. */
+const ROOT_STYLE_PROPERTIES = ["background-color", "background", "color", "color-scheme"];
 const SHADOW_SWEEP_DELAY_MS = 800;
 const STATE_SCAN_DELAY_MS = 300;
 /** jsdom cannot compute pseudo-element styles (it logs "not implemented"). */
@@ -78,6 +82,8 @@ const INITIAL_ELEMENT_BUDGET = 700;
 const BATCH_SIZE = 180;
 const IDLE_SLICE_SIZE = 400;
 const NATIVE_DARK_THRESHOLD = 0.18;
+/** Boxes measured when working out what is in view. */
+const VIEWPORT_SCAN_LIMIT = 2500;
 /** Labelled SVG shapes lighter than this are darkened; darker ones stay. */
 const LIGHT_SHAPE = 0.4;
 /** Unlabelled shapes in a labelled drawing count as backgrounds above this. */
@@ -90,6 +96,8 @@ const MAX_ICON_SIZE = 96;
  * as `.dark`), not for incidental toggles like scroll locks.
  */
 const LARGE_SUBTREE = 300;
+/** Flagged elements per batch up to which marks are lifted instead of the root switch. */
+const STRIP_LIMIT = 2500;
 /** Removed-node count after which detached bookkeeping is swept. */
 const PRUNE_AFTER_REMOVALS = 1500;
 const ROOT_VARIABLES = [
@@ -156,6 +164,11 @@ interface InspectedElement {
    * mapped against what is really painted, not against the page surface.
    */
   backdrop: Backdrop | null;
+  /**
+   * The marks depend on the theme tokens beyond palette entries: a fixed
+   * (mixed) surface, or a text-shadow decision. Restyled when the tokens change.
+   */
+  tokenDependent?: boolean;
   /** A blended layer (highlight): what is under it must show through. */
   blended: boolean;
   /** Keep inline edits from the host page instead of overriding them forever. */
@@ -307,6 +320,23 @@ function isImageFill(style: CSSStyleDeclaration): boolean {
   );
 }
 
+function inlineSnapshot(element: HTMLElement): string {
+  return ROOT_STYLE_PROPERTIES.map((name) => element.style.getPropertyValue(name)).join("|");
+}
+
+/** The page's own colours at the root and body, for change detection. */
+function authorRootSignature(doc: Document): string {
+  return [doc.documentElement, doc.body]
+    .map((element) => {
+      if (!element) {
+        return "";
+      }
+      const style = getComputedStyle(element);
+      return `${style.backgroundColor}|${style.backgroundImage}|${style.color}|${style.colorScheme}`;
+    })
+    .join("||");
+}
+
 function sampleStyle(style: CSSStyleDeclaration): InspectedElement["samples"] {
   return {
     background: style.backgroundColor,
@@ -341,6 +371,21 @@ function inlineStyleSignature(element: Element): string {
     .filter((property) => COLOR_BEARING_PROPERTY.test(property))
     .map((property) => `${property}:${style.getPropertyValue(property)}`)
     .join(";");
+}
+
+const css = (color: Rgba | null): string => (color ? rgbToCss(color) : "");
+
+/** What decides how an element and its subtree are coloured. */
+function colourSignature(inspection: InspectedElement): string {
+  return [
+    css(inspection.background),
+    css(inspection.text),
+    inspection.borders.map(css).join(","),
+    inspection.samples.backgroundImage,
+    inspection.samples.display,
+    inspection.samples.visibility,
+    inspection.samples.opacity,
+  ].join("|");
 }
 
 function samplesEqual(
@@ -574,6 +619,10 @@ export class ThemeEngine {
   private rootObserver: MutationObserver | null = null;
   private desiredRootValue: string | null = null;
   private redetectTimer: number | null = null;
+  private redetectFirstRequest = 0;
+  /** The page's own root/body colours as of the last detection (clean read). */
+  private rootSignature: string | null = null;
+  private readonly rootStyleSnapshots = new WeakMap<Element, string>();
   private shadowSweepTimer: number | null = null;
   private stateRules: StateRule[] = [];
   private stateScanTimer: number | null = null;
@@ -597,7 +646,9 @@ export class ThemeEngine {
   private legacyGuard = false;
   /** Inspected elements whose author colors must be re-read before styling. */
   private readonly resampleQueue = new Set<Element>();
-  private readonly containerSignatures = new WeakMap<Element, string>();
+  /** Targets of class / ARIA toggles seen since the last frame. */
+  private readonly toggled = new Set<Element>();
+  private prioritiseNext = false;
   /** Rules for editor content by selector; null when nothing needs restating. */
   private readonly editorRules = new Map<string, EditorRule | null>();
   private readonly dirtyEditors = new Set<Element>();
@@ -675,6 +726,9 @@ export class ThemeEngine {
     // Detection must see the page's own styling, so it is cached from the
     // first apply and only recomputed after a clear().
     const nativeDark = this.state.hasApplied ? this.state.nativeDark : detectNativeDark(this.doc);
+    if (!this.state.hasApplied) {
+      this.rootSignature = this.readAuthorStyles(() => authorRootSignature(this.doc));
+    }
 
     const preserveDarkPage = nativeDark && config.mode !== "grayscale" && !overrideNativeDark;
     if (preserveDarkPage) {
@@ -695,6 +749,10 @@ export class ThemeEngine {
       previousMode && previousMode !== "grayscale" && previousMode !== "original",
     );
     const isSemantic = config.mode !== "grayscale";
+    // Palette entries recompute from the new tokens by themselves. Only
+    // elements whose marks were derived from token-dependent values need
+    // another pass, and only when the scheme (light/dark) is unchanged.
+    const sameScheme = this.state.tokens?.scheme === tokens.scheme;
 
     this.state = {
       config: { ...config },
@@ -713,7 +771,7 @@ export class ThemeEngine {
     }
 
     if (isSemantic) {
-      this.restyleExistingElements();
+      this.restyleExistingElements(wasSemantic && sameScheme);
       if (this.inspections.size === 0) {
         this.inspectInitialPage();
       }
@@ -767,6 +825,15 @@ export class ThemeEngine {
             }
           } else if (record.attributeName === ROOT_ATTRIBUTE) {
             heal = true;
+          } else if (record.attributeName === "style") {
+            // Scroll variables and scroll locks rewrite these constantly; only a
+            // change to a colour-bearing property matters.
+            const target = record.target as HTMLElement;
+            const snapshot = inlineSnapshot(target);
+            if (snapshot !== this.rootStyleSnapshots.get(target)) {
+              this.rootStyleSnapshots.set(target, snapshot);
+              redetect = true;
+            }
           } else {
             if (this.legacyGuard && record.attributeName === "class") {
               removeLegacyRootClasses(this.doc.documentElement);
@@ -791,6 +858,11 @@ export class ThemeEngine {
   }
 
   private observeBody(): void {
+    for (const element of [this.doc.documentElement, this.doc.body]) {
+      if (element && !this.rootStyleSnapshots.has(element)) {
+        this.rootStyleSnapshots.set(element, inlineSnapshot(element as HTMLElement));
+      }
+    }
     if (this.rootObserver && this.doc.body) {
       this.rootObserver.observe(this.doc.body, {
         attributes: true,
@@ -831,14 +903,31 @@ export class ThemeEngine {
     }
   }
 
+  /**
+   * Debounced: a page that keeps changing these attributes is detected once it
+   * pauses, and at the latest REDETECT_MAX_WAIT_MS after the first change.
+   */
   private scheduleRedetect(): void {
+    const now = Date.now();
     if (this.redetectTimer !== null) {
-      return;
+      if (now - this.redetectFirstRequest >= REDETECT_MAX_WAIT_MS) {
+        return;
+      }
+      this.win.clearTimeout(this.redetectTimer);
+    } else {
+      this.redetectFirstRequest = now;
     }
-    this.redetectTimer = this.win.setTimeout(() => {
-      this.redetectTimer = null;
-      this.redetectNativeDark();
-    }, REDETECT_DELAY_MS);
+    const wait = Math.min(
+      REDETECT_DELAY_MS,
+      REDETECT_MAX_WAIT_MS - (now - this.redetectFirstRequest),
+    );
+    this.redetectTimer = this.win.setTimeout(
+      () => {
+        this.redetectTimer = null;
+        this.redetectNativeDark();
+      },
+      Math.max(0, wait),
+    );
   }
 
   /**
@@ -856,21 +945,16 @@ export class ThemeEngine {
     ) {
       return;
     }
-    const root = this.doc.documentElement;
-    const value = root.getAttribute(ROOT_ATTRIBUTE);
-    if (value !== null) {
-      root.removeAttribute(ROOT_ATTRIBUTE);
-    }
-    let nativeDark: boolean;
-    try {
-      nativeDark = detectNativeDark(this.doc);
-    } finally {
-      if (value !== null) {
-        root.setAttribute(ROOT_ATTRIBUTE, value);
-      }
-    }
+    const { nativeDark, signature } = this.readAuthorStyles(() => ({
+      nativeDark: detectNativeDark(this.doc),
+      signature: authorRootSignature(this.doc),
+    }));
     if (nativeDark !== this.state.nativeDark) {
       this.refresh();
+    } else if (signature !== this.rootSignature) {
+      // The page re-coloured itself (a theme class on <body>): read it all again.
+      this.rootSignature = signature;
+      this.resampleAll();
     }
   }
 
@@ -973,8 +1057,56 @@ export class ThemeEngine {
       return;
     }
     const overrideNativeDark = this.state.overrideNativeDark;
+    // A themed page is re-read in place: every mark stays until its element has
+    // been looked at again, so nothing flashes back to the author's colours.
+    if (
+      this.state.hasApplied &&
+      this.state.tokens &&
+      !(this.state.nativeDark && !overrideNativeDark) &&
+      config.mode !== "grayscale" &&
+      this.inspections.size > 0 &&
+      !this.abandoned
+    ) {
+      const { nativeDark, signature } = this.readAuthorStyles(() => ({
+        nativeDark: detectNativeDark(this.doc),
+        signature: authorRootSignature(this.doc),
+      }));
+      if (nativeDark === this.state.nativeDark || overrideNativeDark) {
+        this.rootSignature = signature;
+        this.resampleAll();
+        return;
+      }
+    }
     this.clear();
     this.apply(config, { overrideNativeDark });
+  }
+
+  /** Re-reads every inspected element, and looks at new ones, those in view first. */
+  private resampleAll(): void {
+    this.bodyAuthor = null;
+    // Everything the engine knows of, plus anything the first pass never saw
+    // (shadow roots attached since, content that arrived while observing was off).
+    const everything = new Set<Element>(this.inspections.keys());
+    for (const element of this.queuedElements) {
+      everything.add(element);
+    }
+    for (const element of this.collectElements(this.doc.documentElement)) {
+      everything.add(element);
+    }
+    const near = this.viewportElements();
+    const inView: Element[] = [];
+    const rest: Element[] = [];
+    for (const element of everything) {
+      (near?.has(element) ? inView : rest).push(element);
+    }
+    this.queuedElements.clear();
+    for (const element of [...inView, ...rest]) {
+      if (this.inspections.has(element)) {
+        this.resampleQueue.add(element);
+      }
+      this.queuedElements.add(element);
+    }
+    this.scheduleBatchWork();
   }
 
   /** Reattach work after Safari restores a page from the back/forward cache. */
@@ -994,6 +1126,7 @@ export class ThemeEngine {
    */
   flush(): void {
     this.cancelScheduledWork();
+    this.processToggles();
     const queued = [...this.queuedElements];
     this.queuedElements.clear();
     this.processElements(queued);
@@ -1127,11 +1260,14 @@ export class ThemeEngine {
     }
   }
 
-  private restyleExistingElements(): void {
+  private restyleExistingElements(onlyTokenDependent = false): void {
     if (!this.state.tokens) {
       return;
     }
     for (const [element, inspection] of this.inspections) {
+      if (onlyTokenDependent && !inspection.tokenDependent) {
+        continue;
+      }
       if (!element.isConnected) {
         this.cleanupElement(element);
         this.inspections.delete(element);
@@ -1145,20 +1281,14 @@ export class ThemeEngine {
     if (!this.state.tokens) {
       return;
     }
-    const initial: Element[] = [];
+    const all: Element[] = [];
     const stack: Element[] = [this.doc.documentElement];
     while (stack.length > 0) {
       const element = stack.pop();
       if (!element || element.hasAttribute(IGNORE_ATTRIBUTE) || isSkippedElement(element)) {
         continue;
       }
-      if (initial.length < INITIAL_ELEMENT_BUDGET) {
-        initial.push(element);
-      } else {
-        // Bounded: on documents with hundreds of thousands of nodes the queue
-        // itself would otherwise pin every element in memory.
-        this.queuedElements.add(element);
-      }
+      all.push(element);
       if (element.shadowRoot) {
         this.attachShadowStyle(element.shadowRoot);
         // Top-level shadow children only; nested content is reached by the
@@ -1175,9 +1305,25 @@ export class ThemeEngine {
         stack.push(child);
       }
     }
+    // The synchronous budget goes to what is in view; the rest is queued in
+    // document order.
+    let ordered = all;
+    if (all.length > INITIAL_ELEMENT_BUDGET) {
+      const near = this.viewportElements();
+      if (near) {
+        ordered = [
+          ...all.filter((element) => near.has(element)),
+          ...all.filter((element) => !near.has(element)),
+        ];
+      }
+    }
+    const initial = ordered.slice(0, INITIAL_ELEMENT_BUDGET);
+    for (let index = INITIAL_ELEMENT_BUDGET; index < ordered.length; index += 1) {
+      this.queuedElements.add(ordered[index]!);
+    }
     this.noteMedia(this.doc.documentElement);
     this.checkPendingMedia();
-    // One batched read/write for everything above the fold, document order.
+    // One batched read/write for everything above the fold.
     this.processElements(initial);
     this.scheduleShadowSweep();
     this.scheduleStateScan();
@@ -1193,34 +1339,71 @@ export class ThemeEngine {
    * looking before the rest. Only coarse containers (two levels under body)
    * are measured, so the cost does not grow with the element count.
    */
-  private prioritiseViewport(): void {
+  /**
+   * Elements in or near the viewport, found top-down so that clipped content
+   * (a menu cut off by `overflow: hidden`, a collapsed list) does not count as
+   * visible. At most VIEWPORT_SCAN_LIMIT boxes are measured; the rest are
+   * simply not prioritised. Ancestors always precede descendants. Null when
+   * nothing is measurable.
+   */
+  private viewportElements(): Set<Element> | null {
     const body = this.doc.body;
-    if (!body || this.queuedElements.size < INITIAL_ELEMENT_BUDGET) {
-      return;
+    if (!body) {
+      return null;
     }
     const height = this.win.innerHeight || 800;
-    const near: Element[] = [];
-    for (const child of body.children) {
-      const blocks = child.children.length > 1 ? [...child.children] : [child];
-      for (const block of blocks) {
-        const rect = block.getBoundingClientRect();
-        if (rect.bottom > -height && rect.top < height * 2) {
-          near.push(block);
+    const near = new Set<Element>();
+    let measured = 0;
+    const visit = (element: Element, clipTop: number, clipBottom: number): void => {
+      if (measured >= VIEWPORT_SCAN_LIMIT || isSkippedElement(element)) {
+        return;
+      }
+      measured += 1;
+      const rect = element.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) {
+        return;
+      }
+      if (rect.bottom <= clipTop || rect.top >= clipBottom) {
+        return;
+      }
+      near.add(element);
+      if (element.shadowRoot) {
+        for (const child of element.shadowRoot.children) {
+          visit(child, clipTop, clipBottom);
         }
       }
+      if (element.childElementCount === 0) {
+        return;
+      }
+      let top = clipTop;
+      let bottom = clipBottom;
+      if (getComputedStyle(element).overflowY !== "visible") {
+        top = Math.max(top, rect.top);
+        bottom = Math.min(bottom, rect.bottom);
+      }
+      for (const child of element.children) {
+        visit(child, top, bottom);
+      }
+    };
+    for (const child of body.children) {
+      near.add(child);
+      visit(child, -height, height * 2);
     }
-    if (near.length === 0) {
+    return near.size > body.children.length ? near : null;
+  }
+
+  private prioritiseViewport(minimum = INITIAL_ELEMENT_BUDGET): void {
+    if (this.queuedElements.size < minimum) {
+      return;
+    }
+    const near = this.viewportElements();
+    if (!near) {
       return;
     }
     const priority = new Set<Element>();
-    for (const block of near) {
-      if (this.queuedElements.has(block)) {
-        priority.add(block);
-      }
-      for (const element of block.querySelectorAll("*")) {
-        if (this.queuedElements.has(element)) {
-          priority.add(element);
-        }
+    for (const element of this.queuedElements) {
+      if (near.has(element)) {
+        priority.add(element);
       }
     }
     if (priority.size === 0 || priority.size === this.queuedElements.size) {
@@ -1418,7 +1601,11 @@ export class ThemeEngine {
     // batches read with Darkr's rules off. Every other batch reads with the
     // rules on and corrects inherited values from the records instead: a
     // document-wide switch costs two full style recalculations per batch.
-    const needsCleanRead = batch.some((element) => this.resampleQueue.has(element));
+    const flagged = batch.filter((element) => this.resampleQueue.has(element));
+    // A few flagged elements are read with just their own marks lifted (no
+    // document-wide recalculation); a whole page worth falls back to the switch.
+    const stripMarks = flagged.length > 0 && flagged.length <= STRIP_LIMIT;
+    const needsCleanRead = flagged.length > 0 && !stripMarks;
     // Parents first, for reading (a child looks up its parent's original
     // colour) and for writing (a child resolves its surface from the parent).
     const ordered = batch
@@ -1430,22 +1617,29 @@ export class ThemeEngine {
     const read = () => {
       const fresh = new Map<Element, InspectedElement>();
       const resampled = new Map<Element, InspectedElement>();
+      // Records made earlier in this batch, which children inherit from.
+      const batchRecords = new Map<Element, InspectedElement>();
       for (const { element } of ordered) {
-        const flagged = this.resampleQueue.delete(element);
+        const wasFlagged = this.resampleQueue.delete(element);
         const known = this.inspections.has(element);
-        if (!known || flagged) {
+        if (!known || wasFlagged) {
           const inspection = this.buildInspection(
             element,
             getComputedStyle(element),
             contaminated,
-            fresh,
+            batchRecords,
           );
+          batchRecords.set(element, inspection);
           (known ? resampled : fresh).set(element, inspection);
         }
       }
       return { fresh, resampled };
     };
-    const reads = needsCleanRead ? this.readAuthorStyles(read) : read();
+    const reads = needsCleanRead
+      ? this.readAuthorStyles(read)
+      : stripMarks
+        ? this.readWithoutMarks(flagged, read)
+        : read();
 
     for (const [element, next] of reads.resampled) {
       const previous = this.inspections.get(element);
@@ -1783,29 +1977,75 @@ export class ThemeEngine {
   }
 
   /**
-   * Flags a container and its inspected descendants for re-sampling after a
-   * class change. Large subtrees are only re-walked when the container's own
-   * colors changed.
+   * Runs `read` with the marks of `elements` lifted, so their own colours are
+   * the page's. Only those elements are restyled for the read.
    */
-  private markForResample(container: Element): void {
-    const inspected = [container, ...container.querySelectorAll("*")].filter((element) =>
-      this.inspections.has(element),
-    );
-    if (inspected.length > LARGE_SUBTREE) {
-      const signature = this.readAuthorStyles(() => {
-        const style = getComputedStyle(container);
-        return `${style.backgroundColor}|${style.color}`;
-      });
-      const previous = this.containerSignatures.get(container);
-      this.containerSignatures.set(container, signature);
-      if (previous === signature) {
-        return;
+  private readWithoutMarks<T>(elements: readonly Element[], read: () => T): T {
+    const saved = elements.map((element) => [element, element.getAttribute(ELEMENT_ATTRIBUTE)]);
+    for (const [element] of saved) {
+      (element as Element).removeAttribute(ELEMENT_ATTRIBUTE);
+    }
+    try {
+      return read();
+    } finally {
+      for (const [element, value] of saved) {
+        if (value !== null) {
+          (element as Element).setAttribute(ELEMENT_ATTRIBUTE, value as string);
+        }
       }
     }
-    for (const element of inspected) {
-      this.resampleQueue.add(element);
-      this.queuedElements.add(element);
+  }
+
+  /** Flags a container and its inspected descendants for re-sampling. */
+  private markForResample(container: Element): void {
+    for (const element of [container, ...container.querySelectorAll("*")]) {
+      if (this.inspections.has(element)) {
+        this.resampleQueue.add(element);
+        this.queuedElements.add(element);
+      }
     }
+  }
+
+  /**
+   * Class and ARIA toggles are handled once per frame. A toggle that leaves the
+   * target's own colours alone does not re-read a large subtree (scroll locks,
+   * "in view" classes, expanded states); one that changes them does.
+   */
+  private processToggles(): void {
+    const targets = [...this.toggled];
+    this.toggled.clear();
+    for (const target of targets) {
+      if (!target.isConnected) {
+        continue;
+      }
+      const inspection = this.inspections.get(target);
+      if (!inspection) {
+        this.queueSubtree(target, true);
+        this.markForResample(target);
+        continue;
+      }
+      const changed = this.ownColoursChanged(target, inspection);
+      const small = target.getElementsByTagName("*").length <= LARGE_SUBTREE;
+      if (changed || small) {
+        this.queueSubtree(target, true);
+        this.markForResample(target);
+        if (changed) {
+          this.resampleQueue.add(target);
+        }
+      }
+    }
+  }
+
+  private ownColoursChanged(element: Element, previous: InspectedElement): boolean {
+    const next = this.readWithoutMarks([element], () =>
+      this.buildInspection(
+        element,
+        getComputedStyle(element),
+        this.doc.documentElement.getAttribute(ROOT_ATTRIBUTE) === SEMANTIC_VALUE,
+        new Map(),
+      ),
+    );
+    return colourSignature(next) !== colourSignature(previous);
   }
 
   /**
@@ -1919,6 +2159,9 @@ export class ThemeEngine {
       marks.push(palette.paint("m", inspection.mask, parentSurface.ref).token);
     }
 
+    inspection.tokenDependent =
+      surface.ref.startsWith("c") ||
+      (inspection.samples.textShadow !== "" && inspection.samples.textShadow !== "none");
     if (this.dropsLightShadow(inspection, mappedText, tokens)) {
       marks.push(NO_SHADOW_TOKEN);
     }
@@ -2097,15 +2340,19 @@ export class ThemeEngine {
         if (target === this.doc.body) {
           this.bodyAuthor = null;
         }
-        if (target.nodeType === Node.ELEMENT_NODE && target !== this.doc.documentElement) {
-          // A class/hidden/open toggle on a large container (scroll locks,
-          // theme classes) must not re-walk everything already inspected.
-          this.queueSubtree(
-            target as Element,
-            record.attributeName !== "contenteditable" && record.attributeName !== "role",
-          );
+        if (target === this.doc.body || target === this.doc.documentElement) {
+          // Changes to the page's own colours at the root are detected, debounced,
+          // by the root observer; they must not re-walk the whole document here.
+          continue;
+        }
+        if (target.nodeType === Node.ELEMENT_NODE) {
           if (record.attributeName && RESAMPLE_ATTRIBUTES.has(record.attributeName)) {
-            this.markForResample(target as Element);
+            this.toggled.add(target as Element);
+          } else {
+            this.queueSubtree(
+              target as Element,
+              record.attributeName !== "contenteditable" && record.attributeName !== "role",
+            );
           }
         }
         continue;
@@ -2157,7 +2404,10 @@ export class ThemeEngine {
     ) {
       this.scheduleStateScan();
     }
-    if (this.queuedElements.size > 0 || this.pendingMedia.size > 0) {
+    if (this.queuedElements.size > BATCH_SIZE) {
+      this.prioritiseNext = true;
+    }
+    if (this.queuedElements.size > 0 || this.pendingMedia.size > 0 || this.toggled.size > 0) {
       this.scheduleBatchWork();
     }
   }
@@ -2221,6 +2471,15 @@ export class ThemeEngine {
   }
 
   private processQueuedBatch(): void {
+    // A large burst of new content (a page still loading) is themed where the
+    // user is looking first, once, before it is worked through frame by frame.
+    if (this.prioritiseNext && this.queuedElements.size > BATCH_SIZE) {
+      this.prioritiseNext = false;
+      this.prioritiseViewport(BATCH_SIZE);
+    }
+    if (this.toggled.size > 0 && this.state.tokens) {
+      this.processToggles();
+    }
     if (this.pendingMedia.size > 0 && this.state.tokens) {
       this.checkPendingMedia();
     }
@@ -2319,6 +2578,7 @@ export class ThemeEngine {
     this.queuedElements.clear();
     this.resampleQueue.clear();
     this.pendingMedia.clear();
+    this.toggled.clear();
     this.pictures = new WeakSet();
     this.editorRules.clear();
     this.dirtyEditors.clear();
