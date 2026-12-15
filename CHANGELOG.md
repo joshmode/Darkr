@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (since 2.0.0)
+## 2.1.0 - 2026-12-15
 
 ### Fixed
 - Text inside cards, headers and panels was unreadable on first load (E-01).
