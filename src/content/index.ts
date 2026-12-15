@@ -1,5 +1,6 @@
 import {
   hostnamePreferenceKey,
+  matchSiteRule,
   normalizeThemeConfig,
   resolveAppearance,
   themeConfigsEqual,
@@ -175,7 +176,11 @@ if (!window.__DARKR_INSTANCE__?.alive()) {
     const resolved = resolveAppearance(preferences, topHostname, {
       systemDark: isSystemDark(),
     });
-    const enabled = resolved.enabled && !forcedColorsQuery?.matches;
+    // The one rule a frame's own host keeps: Never leaves that frame alone
+    // wherever it is embedded (a PDF viewer on a document host, say).
+    const ownHost = isTopFrame ? "" : hostnamePreferenceKey(location.hostname);
+    const frameOptedOut = ownHost !== "" && matchSiteRule(preferences, ownHost)?.policy === "block";
+    const enabled = resolved.enabled && !forcedColorsQuery?.matches && !frameOptedOut;
     themingAllowed = enabled;
     reportState(enabled ? "on" : resolved.policy === "block" ? "off-site" : "paused");
     if (enabled) {
