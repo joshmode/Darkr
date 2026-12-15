@@ -144,3 +144,17 @@ test("[R-05] rich-text editor content is readable and keeps its formatting", asy
   const html = await page.evaluate(() => document.querySelector("#ed").innerHTML);
   assert.ok(!html.includes("data-darkr") && !html.includes("--darkr"), html);
 });
+
+test("[R-06] author !important rules with an ID selector do not beat the theme", async () => {
+  const page = await newPage("/r06-important");
+  await settle(page);
+  for (const [text, surface] of [
+    ["#p", "#card"],
+    ["#ps", "#panel"],
+    ["#inline-text", "#inline"],
+  ]) {
+    const background = await colorOf(page, surface, "backgroundColor");
+    const color = await colorOf(page, text);
+    assert.ok(ratioOf(color, background) >= 4.5, `${text} ${color} on ${surface} ${background}`);
+  }
+});
