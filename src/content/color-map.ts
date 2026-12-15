@@ -1,9 +1,7 @@
 import {
-  clampChannel,
   colorForContrast,
-  contrastRatio,
   ensureContrast,
-  hexToRgb,
+  isPainted,
   mixRgb,
   parseCssColor,
   preferredTextDirection,
@@ -35,9 +33,7 @@ export function rgbToHsl(color: Rgb): Hsl {
 
   const delta = maximum - minimum;
   const saturation =
-    lightness > 0.5
-      ? delta / (2 - maximum - minimum)
-      : delta / (maximum + minimum);
+    lightness > 0.5 ? delta / (2 - maximum - minimum) : delta / (maximum + minimum);
 
   let hue: number;
   if (maximum === red) {
@@ -62,7 +58,7 @@ function hueToRgb(p: number, q: number, input: number): number {
 }
 
 export function hslToRgb({ h, s, l }: Hsl): Rgb {
-  const hue = ((h % 360) + 360) % 360 / 360;
+  const hue = (((h % 360) + 360) % 360) / 360;
   if (s === 0) {
     return rgb(l * 255, l * 255, l * 255);
   }
@@ -92,10 +88,7 @@ function tintedDarkSurface(original: Rgba, tokens: ThemeTokens): Rgb {
   // Preserve the hue and a reduced amount of saturation of accent surfaces.
   // Converting every coloured card to the same grey is what makes badges,
   // alerts, and controls feel disconnected from the page.
-  const lightness = Math.min(
-    0.34,
-    0.055 + hsl.l * 0.14 + (hsl.s > 0.5 ? 0.03 : 0),
-  );
+  const lightness = Math.min(0.34, 0.055 + hsl.l * 0.14 + (hsl.s > 0.5 ? 0.03 : 0));
   const tint = hslToRgb({
     h: hsl.h,
     s: Math.min(0.52, Math.max(0.2, hsl.s * 0.62)),
@@ -119,10 +112,7 @@ function tintedLightSurface(original: Rgba, tokens: ThemeTokens): Rgb {
   return mixRgb(tokens.background, original, 0.1);
 }
 
-export function mapSurfaceColor(
-  original: Rgba,
-  tokens: ThemeTokens,
-): string {
+export function mapSurfaceColor(original: Rgba, tokens: ThemeTokens): string {
   const mapped =
     tokens.scheme === "dark"
       ? tintedDarkSurface(original, tokens)
@@ -130,25 +120,27 @@ export function mapSurfaceColor(
   return rgbToCss(mapped);
 }
 
-function textContrastTarget(
-  original: Rgb,
-  tokens: ThemeTokens,
-): number {
+function textContrastTarget(original: Rgb, tokens: ThemeTokens): number {
   const luminance = relativeLuminance(original);
   if (luminance >= 0.48) {
     return tokens.primaryContrast;
   }
-  if (luminance >= 0.18) {
-    return Math.max(4.8, tokens.primaryContrast * 0.82);
-  }
-  return Math.max(4.5, tokens.primaryContrast * 0.7);
+  // Dark and mid-tone author text: the page's primary and secondary text. Keep
+  // the author's hierarchy by lowering the target steadily as the original gets
+  // lighter, so a muted grey never ends up brighter than the primary text.
+  const base = Math.max(4.5, tokens.primaryContrast * 0.7);
+  return Math.max(4.5, base * (1 - 0.35 * Math.min(1, luminance / 0.48)));
 }
 
-export function mapTextColor(
-  original: Rgba,
-  surface: Rgb,
-  tokens: ThemeTokens,
-): string {
+/**
+ * Maps an author text colour for the themed surface. Alpha is carried through
+ * (the colour is mapped as if opaque, then painted with its original alpha);
+ * colours that are effectively transparent are never repainted.
+ */
+export function mapTextColor(original: Rgba, surface: Rgb, tokens: ThemeTokens): string {
+  if (!isPainted(original)) {
+    return "transparent";
+  }
   const direction = preferredTextDirection(surface);
   const target = textContrastTarget(original, tokens);
   const hsl = rgbToHsl(original);
@@ -161,23 +153,18 @@ export function mapTextColor(
         })
       : original;
   const mapped = colorForContrast(saturated, surface, target, direction);
-  return rgbToCss(
-    ensureContrast(mapped, surface, Math.max(4.5, target * 0.93), direction),
-  );
+  const final = ensureContrast(mapped, surface, Math.max(4.5, target * 0.93), direction);
+  return rgbToCss({ ...final, a: original.a });
 }
 
-export function mapBorderColor(
-  original: Rgba,
-  surface: Rgb,
-  tokens: ThemeTokens,
-): string {
+export function mapBorderColor(original: Rgba, surface: Rgb, tokens: ThemeTokens): string {
+  if (!isPainted(original)) {
+    return "transparent";
+  }
   const originalLuminance = relativeLuminance(original);
-  const base =
-    originalLuminance > 0.5
-      ? tokens.border
-      : mixRgb(tokens.border, original, 0.16);
+  const base = originalLuminance > 0.5 ? tokens.border : mixRgb(tokens.border, original, 0.16);
   const blended = mixRgb(base, surface, 0.04);
-  return rgbToCss(blended);
+  return rgbToCss({ ...blended, a: original.a });
 }
 
 export function parseColorOrNull(value: string): Rgba | null {
@@ -187,25 +174,4 @@ export function parseColorOrNull(value: string): Rgba | null {
 export function opaqueColor(value: string): Rgba | null {
   const parsed = parseCssColor(value);
   return parsed && parsed.a >= 0.82 ? parsed : null;
-}
-
-export function isNeutralColor(color: Rgba): boolean {
-  const maximum = Math.max(color.r, color.g, color.b);
-  const minimum = Math.min(color.r, color.g, color.b);
-  return maximum - minimum < 12;
-}
-
-export function safeHex(value: Rgba): string {
-  return rgbToCss(rgb(clampChannel(value.r), clampChannel(value.g), clampChannel(value.b)));
-}
-
-export function contrastSummary(
-  foreground: Rgb,
-  background: Rgb,
-): number {
-  return Number(contrastRatio(foreground, background).toFixed(2));
-}
-
-export function fallbackSurface(): Rgb {
-  return hexToRgb("#17181b") ?? rgb(23, 24, 27);
 }

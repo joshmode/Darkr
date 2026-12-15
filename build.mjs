@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
  *   DARKR_OUT       output directory            (default: dist/chrome-extension)
  *   DARKR_BROWSERS  comma separated esbuild targets (default: chrome109)
  *   DARKR_VERSION   overrides the manifest version
+ *   DARKR_NO_MINIFY set to 1 for unminified output
  */
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 const source = path.join(projectRoot, "src");
@@ -37,8 +38,11 @@ const shared = {
   format: "iife",
   platform: "browser",
   target: targets,
-  sourcemap: false,
-  minify: false,
+  // Production builds are minified; maps are written beside the scripts but
+  // not referenced from them, and package-chrome.mjs keeps them out of the zip.
+  // DARKR_NO_MINIFY=1 gives readable output for debugging.
+  sourcemap: "external",
+  minify: process.env.DARKR_NO_MINIFY !== "1",
   legalComments: "none",
   logLevel: "info",
 };
@@ -48,6 +52,7 @@ const entries = [
   ["background/index.ts", "background.js"],
   ["popup/ui.ts", "popup.js"],
   ["options/ui.ts", "options.js"],
+  ["welcome/ui.ts", "welcome.js"],
 ].map(([entry, outfile]) => ({
   entryPoints: [path.join(source, entry)],
   outfile: path.join(output, outfile),
@@ -58,31 +63,27 @@ const staticFiles = [
   ["popup/popup.css", "popup.css"],
   ["options/options.html", "options.html"],
   ["options/options.css", "options.css"],
+  ["welcome/welcome.html", "welcome.html"],
+  ["welcome/welcome.css", "welcome.css"],
   ["styles/base.css", "base.css"],
 ];
 
 async function copyStatic() {
   await Promise.all(
-    staticFiles.map(([from, to]) =>
-      cp(path.join(source, from), path.join(output, to)),
-    ),
+    staticFiles.map(([from, to]) => cp(path.join(source, from), path.join(output, to))),
   );
   await cp(path.join(source, "images"), path.join(output, "images"), {
     recursive: true,
   });
+  await cp(path.join(source, "_locales"), path.join(output, "_locales"), { recursive: true });
 
   const manifest = JSON.parse(await readFile(manifestSource, "utf8"));
   manifest.version = process.env.DARKR_VERSION ?? manifest.version;
-  await writeFile(
-    path.join(output, "manifest.json"),
-    `${JSON.stringify(manifest, null, 2)}\n`,
-  );
+  await writeFile(path.join(output, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
 async function verifyOutput() {
-  const manifest = JSON.parse(
-    await readFile(path.join(output, "manifest.json"), "utf8"),
-  );
+  const manifest = JSON.parse(await readFile(path.join(output, "manifest.json"), "utf8"));
   const required = [
     ...(manifest.background?.scripts ?? []),
     manifest.background?.service_worker,
@@ -92,9 +93,7 @@ async function verifyOutput() {
     ...Object.values(manifest.icons ?? {}),
     ...Object.values(manifest.action?.default_icon ?? {}),
   ].filter(Boolean);
-  const missing = required.filter(
-    (file) => !existsSync(path.join(output, file)),
-  );
+  const missing = required.filter((file) => !existsSync(path.join(output, file)));
   if (missing.length) {
     throw new Error(`Missing web extension resources: ${missing.join(", ")}`);
   }
@@ -110,14 +109,10 @@ await mkdir(output, { recursive: true });
 await copyStatic();
 
 if (watch) {
-  const contexts = await Promise.all(
-    entries.map((options) => context({ ...shared, ...options })),
-  );
+  const contexts = await Promise.all(entries.map((options) => context({ ...shared, ...options })));
   await Promise.all(contexts.map((buildContext) => buildContext.watch()));
   console.log(`Watching TypeScript → ${path.relative(process.cwd(), output)}`);
 } else {
-  await Promise.all(
-    entries.map((options) => build({ ...shared, ...options })),
-  );
+  await Promise.all(entries.map((options) => build({ ...shared, ...options })));
   await verifyOutput();
 }

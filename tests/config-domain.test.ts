@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  canIncludeSubdomains,
+  hostnamePreferenceKey,
   normalizeHostname,
   normalizePreferences,
   removeSiteRule,
@@ -9,6 +11,8 @@ import {
   setAutoMode,
   setGlobalNativeDarkOverride,
   setMasterEnabled,
+  setSiteIncludeSubdomains,
+  setSiteSkipFrames,
   setSiteNativeDarkOverride,
   setSitePolicy,
   themeConfigToOverrides,
@@ -26,25 +30,22 @@ describe("domain edge cases", () => {
 
 describe("partial domain overrides", () => {
   it("stores only fields that differ from defaults", () => {
-    const preferences = setSiteAppearance(
-      normalizePreferences(null),
-      "example.com",
-      { ...DEFAULT_THEME_CONFIG, mode: "sepia" },
-    );
+    const preferences = setSiteAppearance(normalizePreferences(null), "example.com", {
+      ...DEFAULT_THEME_CONFIG,
+      mode: "sepia",
+    });
     expect(preferences.sites["example.com"]?.overrides).toEqual({
       mode: "sepia",
     });
-    expect(resolveAppearance(preferences, "example.com").config.mode).toBe(
-      "sepia",
-    );
+    expect(resolveAppearance(preferences, "example.com").config.mode).toBe("sepia");
   });
 
   it("inherits later global changes for unstored values", () => {
-    let preferences = setSiteAppearance(
-      normalizePreferences(null),
-      "example.com",
-      { ...DEFAULT_THEME_CONFIG, mode: "sepia", sepiaIntensity: 90 },
-    );
+    let preferences = setSiteAppearance(normalizePreferences(null), "example.com", {
+      ...DEFAULT_THEME_CONFIG,
+      mode: "sepia",
+      sepiaIntensity: 90,
+    });
     preferences = {
       ...preferences,
       defaults: { ...preferences.defaults, darkBackground: 65 },
@@ -55,11 +56,9 @@ describe("partial domain overrides", () => {
   });
 
   it("does not create an empty site entry", () => {
-    const preferences = setSiteAppearance(
-      normalizePreferences(null),
-      "example.com",
-      { ...DEFAULT_THEME_CONFIG },
-    );
+    const preferences = setSiteAppearance(normalizePreferences(null), "example.com", {
+      ...DEFAULT_THEME_CONFIG,
+    });
     expect(preferences.sites).toEqual({});
   });
 
@@ -75,22 +74,17 @@ describe("partial domain overrides", () => {
 
 describe("site policies", () => {
   it("blocks a site independently of the global switch", () => {
-    const preferences = setSitePolicy(
-      normalizePreferences(null),
-      "example.com",
-      "block",
-    );
+    const preferences = setSitePolicy(normalizePreferences(null), "example.com", "block");
     expect(resolveAppearance(preferences, "example.com").enabled).toBe(false);
     expect(resolveAppearance(preferences, "example.com").policy).toBe("block");
     expect(resolveAppearance(preferences, "other.example").enabled).toBe(true);
   });
 
   it("allows a site while preserving an appearance override", () => {
-    let preferences = setSiteAppearance(
-      normalizePreferences(null),
-      "example.com",
-      { ...DEFAULT_THEME_CONFIG, mode: "warm" },
-    );
+    let preferences = setSiteAppearance(normalizePreferences(null), "example.com", {
+      ...DEFAULT_THEME_CONFIG,
+      mode: "warm",
+    });
     preferences = setSitePolicy(preferences, "example.com", "allow");
     const resolved = resolveAppearance(preferences, "example.com");
     expect(resolved.enabled).toBe(true);
@@ -99,25 +93,16 @@ describe("site policies", () => {
   });
 
   it("keeps a policy when appearance overrides reset", () => {
-    let preferences = setSitePolicy(
-      normalizePreferences(null),
-      "example.com",
-      "block",
-    );
-    preferences = setSiteAppearance(
-      preferences,
-      "example.com",
-      DEFAULT_THEME_CONFIG,
-    );
+    let preferences = setSitePolicy(normalizePreferences(null), "example.com", "block");
+    preferences = setSiteAppearance(preferences, "example.com", DEFAULT_THEME_CONFIG);
     expect(preferences.sites["example.com"]).toEqual({ policy: "block" });
   });
 
   it("removes a policy and appearance override together when requested", () => {
-    let preferences = setSiteAppearance(
-      normalizePreferences(null),
-      "example.com",
-      { ...DEFAULT_THEME_CONFIG, mode: "warm" },
-    );
+    let preferences = setSiteAppearance(normalizePreferences(null), "example.com", {
+      ...DEFAULT_THEME_CONFIG,
+      mode: "warm",
+    });
     preferences = setSitePolicy(preferences, "example.com", "allow");
     preferences = removeSiteRule(preferences, "example.com");
     expect(preferences.sites).toEqual({});
@@ -167,7 +152,10 @@ describe("site policy semantics", () => {
     expect(resolveAppearance(system, "example.com", { systemDark: true }).enabled).toBe(true);
     expect(resolveAppearance(system, "example.com", { systemDark: false }).enabled).toBe(false);
     expect(resolveAppearance(system, "example.com").enabled).toBe(true);
-    expect(resolveAppearance(setMasterEnabled(system, false), "example.com", { systemDark: true }).enabled).toBe(false);
+    expect(
+      resolveAppearance(setMasterEnabled(system, false), "example.com", { systemDark: true })
+        .enabled,
+    ).toBe(false);
     const always = setSitePolicy(system, "example.com", "allow");
     expect(resolveAppearance(always, "example.com", { systemDark: false }).enabled).toBe(true);
   });
@@ -216,11 +204,88 @@ describe("native dark override", () => {
   it("round-trips through normalization and rejects non-booleans", () => {
     const stored = normalizePreferences({
       overrideNativeDark: true,
-      sites: { "a.com": { policy: "auto", overrideNativeDark: false }, "b.com": { overrideNativeDark: "yes" } },
+      sites: {
+        "a.com": { policy: "auto", overrideNativeDark: false },
+        "b.com": { overrideNativeDark: "yes" },
+      },
     });
     expect(stored.overrideNativeDark).toBe(true);
     expect(stored.sites["a.com"]).toEqual({ policy: "auto", overrideNativeDark: false });
     expect(stored.sites["b.com"]).toBeUndefined();
     expect(normalizePreferences({ overrideNativeDark: "true" }).overrideNativeDark).toBe(false);
+  });
+});
+
+describe("hostnames with underscores", () => {
+  it("are keyable so the popup and content script agree", () => {
+    expect(normalizeHostname("my_app.preview.example.com")).toBe("my_app.preview.example.com");
+    expect(hostnamePreferenceKey("_dmarc.example.com")).toBe("_dmarc.example.com");
+  });
+});
+
+describe("include subdomains", () => {
+  it("refuses shared and public-suffix-like domains", () => {
+    for (const host of ["co.uk", "com.au", "github.io", "localhost", "10.0.0.1", "[::1]"]) {
+      expect(canIncludeSubdomains(host)).toBe(false);
+    }
+    expect(canIncludeSubdomains("example.com")).toBe(true);
+    expect(canIncludeSubdomains("example.co.uk")).toBe(true);
+    const preferences = setSiteIncludeSubdomains(
+      setSitePolicy(normalizePreferences({}), "co.uk", "block"),
+      "co.uk",
+      true,
+    );
+    expect(resolveAppearance(preferences, "shop.co.uk").policy).toBe("auto");
+  });
+
+  const base = () => normalizePreferences({});
+
+  it("applies a parent rule to subdomains only when opted in", () => {
+    let preferences = setSitePolicy(base(), "example.com", "block");
+    expect(resolveAppearance(preferences, "docs.example.com").policy).toBe("auto");
+    preferences = setSiteIncludeSubdomains(preferences, "example.com", true);
+    expect(resolveAppearance(preferences, "docs.example.com").policy).toBe("block");
+    expect(resolveAppearance(preferences, "a.b.example.com").policy).toBe("block");
+    expect(resolveAppearance(preferences, "notexample.com").policy).toBe("auto");
+  });
+
+  it("lets a subdomain's own rule win and survives normalisation", () => {
+    let preferences = setSiteIncludeSubdomains(
+      setSitePolicy(base(), "example.com", "block"),
+      "example.com",
+      true,
+    );
+    preferences = setSitePolicy(preferences, "docs.example.com", "allow");
+    expect(resolveAppearance(preferences, "docs.example.com").policy).toBe("allow");
+    expect(
+      normalizePreferences(JSON.parse(JSON.stringify(preferences))).sites["example.com"],
+    ).toEqual({
+      policy: "block",
+      includeSubdomains: true,
+    });
+  });
+
+  it("does not treat addresses as having parents", () => {
+    const preferences = setSiteIncludeSubdomains(
+      setSitePolicy(base(), "0.0.1", "block"),
+      "0.0.1",
+      true,
+    );
+    expect(resolveAppearance(preferences, "10.0.0.1").policy).toBe("auto");
+  });
+});
+
+describe("skip embedded frames", () => {
+  it("is kept by every other edit and survives normalisation", () => {
+    let preferences = setSiteSkipFrames(normalizePreferences({}), "lms.example", true);
+    expect(preferences.sites["lms.example"]).toEqual({ policy: "auto", skipFrames: true });
+    preferences = setSitePolicy(preferences, "lms.example", "allow");
+    preferences = setSiteIncludeSubdomains(preferences, "lms.example", true);
+    expect(preferences.sites["lms.example"]?.skipFrames).toBe(true);
+    const reloaded = normalizePreferences(JSON.parse(JSON.stringify(preferences)));
+    expect(reloaded.sites["lms.example"]?.skipFrames).toBe(true);
+    expect(
+      setSiteSkipFrames(reloaded, "lms.example", false).sites["lms.example"]?.skipFrames,
+    ).toBeUndefined();
   });
 });

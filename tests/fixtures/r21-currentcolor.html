@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>R-21 currentColor icons</title>
+    <style>
+      body { background: #fff; color: #111; font-family: system-ui; padding: 16px; }
+      .btn { color: #333; background: transparent; border: 0; padding: 8px; }
+      .btn:hover { color: #b00020; }
+      .icon path { fill: currentColor; }
+      .literal path { fill: #333; }
+    </style>
+  </head>
+  <body>
+    <!-- fill="currentColor" as an attribute; the colour is declared on the button -->
+    <button class="btn" id="b1"><svg width="24" height="24" viewBox="0 0 24 24"><path id="p1" fill="currentColor" d="M2 2h20v20H2z"/></svg></button>
+    <!-- currentColor through a style sheet rule -->
+    <button class="btn icon" id="b2"><svg width="24" height="24" viewBox="0 0 24 24"><path id="p2" d="M2 2h20v20H2z"/></svg></button>
+    <!-- a literal colour that merely equals the text colour is still mapped -->
+    <button class="btn literal" id="b3"><svg width="24" height="24" viewBox="0 0 24 24"><path id="p3" d="M2 2h20v20H2z"/></svg></button>
+  </body>
+</html>

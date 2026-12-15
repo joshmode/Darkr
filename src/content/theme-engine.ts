@@ -1,50 +1,111 @@
+import { buildThemeTokens, themeVariables, type ThemeTokens } from "../shared/theme";
+import { ElementRecords } from "./records";
+import { removeLegacyRootClasses } from "./takeover";
+import { MEDIA_SELECTOR, VIEWER_SELECTOR, pictureContainer } from "./regions";
+import { layoutLabels, outermostSvg } from "./svg";
+import { MAX_EDITOR_ELEMENTS, editorSelector } from "./editor-styles";
 import {
-  buildThemeTokens,
-  themeVariables,
-  type ThemeTokens,
-} from "../shared/theme";
+  type StateRule,
+  collectCurrentColorSelectors,
+  collectSheetStateRules,
+} from "./state-rules";
+import {
+  PAGE_SURFACE,
+  Palette,
+  type PaletteEntry,
+  type PaletteRole,
+  type SurfaceRef,
+  fixedSurface,
+} from "./palette";
 import type { ThemeConfig } from "../shared/types";
-import {
-  mapBorderColor,
-  mapSurfaceColor,
-  mapTextColor,
-  opaqueColor,
-  parseColorOrNull,
-} from "./color-map";
+import { opaqueColor, parseColorOrNull } from "./color-map";
 import {
   contrastRatio,
+  isPainted,
+  mixRgb,
   relativeLuminance,
+  rgbToCss,
   type Rgb,
   type Rgba,
 } from "../shared/color";
 import { themeConfigsEqual } from "../shared/config";
 
 const STYLE_ID = "darkr-theme-styles";
-const ROOT_CLASS = "darkr-active";
-const SEMANTIC_CLASS = "darkr-semantic";
-const GRAYSCALE_CLASS = "darkr-grayscale";
-const SURFACE_ATTRIBUTE = "data-darkr-surface";
-const TEXT_ATTRIBUTE = "data-darkr-text";
-const BORDER_ATTRIBUTE = "data-darkr-border";
+/**
+ * Active state lives in one attribute on <html>: "semantic" or "grayscale".
+ * Page scripts routinely reset `className`, which used to wipe the theme.
+ */
+const ROOT_ATTRIBUTE = "data-darkr";
+const SEMANTIC_VALUE = "semantic";
+const GRAYSCALE_VALUE = "grayscale";
+const SEMANTIC_ROOT = `:root[${ROOT_ATTRIBUTE}="${SEMANTIC_VALUE}"]`;
+const GRAYSCALE_ROOT = `:root[${ROOT_ATTRIBUTE}="${GRAYSCALE_VALUE}"]`;
 const IGNORE_ATTRIBUTE = "data-darkr-ignore";
-const ELEMENT_SURFACE_VARIABLE = "--darkr-element-surface";
-const ELEMENT_TEXT_VARIABLE = "--darkr-element-text";
-const ELEMENT_BORDER_VARIABLE = "--darkr-element-border";
-const ENGINE_STYLE_PROPERTIES = [
-  ELEMENT_SURFACE_VARIABLE,
-  ELEMENT_TEXT_VARIABLE,
-  ELEMENT_BORDER_VARIABLE,
+/**
+ * Elements carry their themed colours as tokens in one `data-darkr` attribute
+ * (`s3` surface, `t7` text, `ba2` all borders, `bt4 bb5` single sides, `f1` fill,
+ * `k1` stroke) plus the flags `l` (unstyled link), `h` (drop text-shadow) and
+ * `u` (root of a region left as authored).
+ * The root element uses the same attribute for the active state.
+ */
+/** Attributes whose change can reveal, hide or recolour content. */
+const OBSERVED_ATTRIBUTES = [
+  "class",
+  "hidden",
+  "open",
+  "style",
+  "contenteditable",
+  "role",
+  "aria-expanded",
+  "aria-hidden",
+  "data-state",
+];
+const RESAMPLE_ATTRIBUTES = new Set(["class", "aria-expanded", "aria-hidden", "data-state"]);
+const ROOT_WATCHED_ATTRIBUTES = [ROOT_ATTRIBUTE, "class", "data-theme", "data-color-mode", "style"];
+/** Quiet time before native-dark detection reruns, and the longest it may be put off. */
+const REDETECT_DELAY_MS = 400;
+const STATE_RULE_LIMIT = 4000;
+const REDETECT_MAX_WAIT_MS = 1500;
+/** Inline properties of <html>/<body> that can change the page's own colours. */
+const ROOT_STYLE_PROPERTIES = ["background-color", "background", "color", "color-scheme"];
+const SHADOW_SWEEP_DELAY_MS = 800;
+const STATE_SCAN_DELAY_MS = 300;
+/** jsdom cannot compute pseudo-element styles (it logs "not implemented"). */
+const SAMPLE_PSEUDO = typeof navigator === "undefined" || !/jsdom/i.test(navigator.userAgent);
+const ELEMENT_ATTRIBUTE = "data-darkr";
+const LINK_TOKEN = "l";
+const NO_SHADOW_TOKEN = "h";
+/** Root of a region left as authored (see regions.ts). */
+const UNMAPPED_TOKEN = "u";
+const BORDER_SIDES = [
+  { property: "Top", role: "bt" },
+  { property: "Right", role: "br" },
+  { property: "Bottom", role: "bb" },
+  { property: "Left", role: "bl" },
 ] as const;
 const INITIAL_ELEMENT_BUDGET = 700;
 const BATCH_SIZE = 180;
+const IDLE_SLICE_SIZE = 400;
 const NATIVE_DARK_THRESHOLD = 0.18;
-const MAX_TRACKED_ELEMENTS = 9000;
+/** Boxes measured when working out what is in view. */
+const VIEWPORT_SCAN_LIMIT = 2500;
+/** Labelled SVG shapes lighter than this are darkened; darker ones stay. */
+const LIGHT_SHAPE = 0.4;
+/** Unlabelled shapes in a labelled drawing count as backgrounds above this. */
+const BACKGROUND_SHAPE = 0.6;
+/** A masked box larger than this is a shape or panel, not an icon. */
+const MAX_ICON_SIZE = 96;
 /**
  * A class toggle on a container with more inspected descendants than this is
  * only re-walked when the container's own colors changed (theme classes such
  * as `.dark`), not for incidental toggles like scroll locks.
  */
 const LARGE_SUBTREE = 300;
+/** More colour changes than this within a second make an element "animated". */
+const ANIMATED_CHANGES = 5;
+const CURRENT_COLOR_VALUE = /^currentcolor$/i;
+/** Flagged elements per batch up to which marks are lifted instead of the root switch. */
+const STRIP_LIMIT = 2500;
 /** Removed-node count after which detached bookkeeping is swept. */
 const PRUNE_AFTER_REMOVALS = 1500;
 const ROOT_VARIABLES = [
@@ -82,37 +143,86 @@ const SKIP_SUBTREES = new Set([
   "IFRAME",
   "OBJECT",
   "EMBED",
-  "SVG",
   "MATH",
 ]);
 
-const TEXT_CONTROL_SELECTOR =
-  "input, textarea, select, option, optgroup, progress, meter";
-const SKIP_TEXT_INSIDE =
-  "a, button, input, textarea, select, option, code, pre, kbd, samp, " +
-  "[contenteditable='true'], [role='textbox'], " +
-  ".monaco-editor, .CodeMirror, .cm-editor, .ace_editor, " +
-  "[data-darkr-surface] > code";
+/** Controls whose text colour is not a text colour at all. */
+const NON_TEXT_CONTROL_SELECTOR = "progress, meter";
+/** Form controls have no text node of their own but still show text. */
+const FORM_TEXT_CONTROL_SELECTOR = "input, textarea, select, option, optgroup";
+const SKIP_TEXT_INSIDE = ".monaco-editor, .CodeMirror, .cm-editor, .ace_editor";
 
 interface InspectedElement {
   background: Rgba | null;
+  /** The colour drawing a mask-image icon: a foreground paint, not a surface. */
+  mask: Rgba | null;
   text: Rgba | null;
-  border: Rgba | null;
+  /** An SVG paint here is `currentColor`: the text colour must reach it. */
+  followsColor: boolean;
+  /** SVG paint (computed fill / stroke); null outside SVG or when `none`. */
+  fill: Rgba | null;
+  stroke: Rgba | null;
+  /** Painted colour per side (top, right, bottom, left); null when not painted. */
+  borders: [Rgba | null, Rgba | null, Rgba | null, Rgba | null];
   hasDirectText: boolean;
-  mappedSurface: Rgb | null;
+  /** Own colours of ::before / ::after when they generate content. */
+  pseudo: { before: PseudoSample | null; after: PseudoSample | null };
+  /** The surface this element paints (own background or backdrop), if any. */
+  surface: SurfaceInfo | null;
+  /**
+   * A gradient or translucent background Darkr does not remap. Text on it is
+   * mapped against what is really painted, not against the page surface.
+   */
+  backdrop: Backdrop | null;
+  /**
+   * The marks depend on the theme tokens beyond palette entries: a fixed
+   * (mixed) surface, or a text-shadow decision. Restyled when the tokens change.
+   */
+  tokenDependent?: boolean;
+  /** A blended layer (highlight): what is under it must show through. */
+  blended: boolean;
   /** Keep inline edits from the host page instead of overriding them forever. */
   hostStyleSignature: string;
-  pass: "light" | "text" | "surface";
   samples: {
     background: string;
+    backgroundImage: string;
     text: string;
-    border: string;
+    paint: string;
+    textShadow: string;
+    pseudo: string;
+    borders: string;
     display: string;
     visibility: string;
     opacity: string;
-    borderStyle: string;
+    iconMask: boolean;
+    blendMode: string;
+    /** A url() image that fills the box (cover/contain or repeated). */
+    imageFill: boolean;
   };
 }
+
+/** Colours restated for one kind of element inside editable content. */
+interface EditorRule {
+  text: PaletteEntry | "transparent" | "link" | null;
+  background: PaletteEntry | null;
+  border: PaletteEntry | null;
+}
+
+interface PseudoSample {
+  background: Rgba | null;
+  mask: Rgba | null;
+  text: Rgba | null;
+  border: Rgba | null;
+}
+
+interface SurfaceInfo {
+  ref: SurfaceRef;
+  color: Rgb;
+}
+
+type Backdrop =
+  | { kind: "gradient"; color: Rgb }
+  | { kind: "translucent"; color: Rgb; alpha: number };
 
 export interface ApplyOptions {
   /** Theme the page even when it already has its own dark appearance. */
@@ -137,6 +247,9 @@ type IdleWindow = Window &
   };
 
 function hasDirectText(element: Element): boolean {
+  if (element.matches(FORM_TEXT_CONTROL_SELECTOR)) {
+    return true;
+  }
   for (const node of element.childNodes) {
     if (node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) {
       return true;
@@ -145,39 +258,146 @@ function hasDirectText(element: Element): boolean {
   return false;
 }
 
+/**
+ * Computed colours of unstyled links (light and dark colour schemes). Only these
+ * get the theme's link colours; an author-chosen link colour is mapped like any
+ * other text colour.
+ */
+const UA_LINK_COLORS = new Set(["0,0,238", "158,158,255"]);
+const UA_VISITED_COLORS = new Set(["85,26,139", "208,173,240"]);
+const rgbKey = (color: Rgba): string => `${color.r},${color.g},${color.b}`;
+
+// `role="textbox"` alone is deliberately not included: document viewers put it
+// on their transparent text layers, and forcing inherited colours inside one
+// paints the hidden text over the page. Real DOM editors are contenteditable.
+const EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable="false"])';
+const DESIGN_MODE_ATTRIBUTE = "data-darkr-designmode";
+/** Set on <html> when the page paints its own `url()` background on html/body. */
+const PAGE_IMAGE_ATTRIBUTE = "data-darkr-pageimage";
+
+/**
+ * True for anything inside an editable region, except the region's own root.
+ * Darkr must not write attributes or inline styles there: webmail composers,
+ * CMS editors and note apps serialise that markup, and editors such as
+ * ProseMirror and Slate watch their own DOM. The stylesheet makes these
+ * subtrees inherit the themed colours instead.
+ */
+function isInsideEditable(element: Element): boolean {
+  if (element.ownerDocument.designMode === "on") {
+    return true;
+  }
+  const root = element.closest(EDITABLE_SELECTOR);
+  return root !== null && root !== element;
+}
+
+/** The outermost editable element around `element` (or itself). */
+function editableRoot(element: Element): Element | null {
+  let root = element.closest(EDITABLE_SELECTOR);
+  for (let next = root; next; next = next.parentElement?.closest(EDITABLE_SELECTOR) ?? null) {
+    root = next;
+  }
+  return root ?? (element.ownerDocument.designMode === "on" ? element.ownerDocument.body : null);
+}
+
 function isProtectedEditor(element: Element): boolean {
-  return Boolean(
-    element.closest(".monaco-editor, .CodeMirror, .cm-editor, .ace_editor"),
+  return Boolean(element.closest(".monaco-editor, .CodeMirror, .cm-editor, .ace_editor"));
+}
+
+/**
+ * Icon systems draw a glyph as a small box whose background shows through a
+ * `mask-image`. Gradient masks (fades) and large shaped panels are excluded.
+ */
+function isIconMask(style: CSSStyleDeclaration): boolean {
+  const mask = style.maskImage || style.getPropertyValue("-webkit-mask-image");
+  if (!mask?.includes("url(")) {
+    return false;
+  }
+  const small = (value: string) => !(Number.parseFloat(value) > MAX_ICON_SIZE);
+  return small(style.width) && small(style.height);
+}
+
+/**
+ * A `url()` background that fills the element (a photo, a texture) paints
+ * colours Darkr cannot see. A small non-repeating one (an arrow on a select, a
+ * sprite) does not.
+ */
+function isImageFill(style: CSSStyleDeclaration): boolean {
+  if (!style.backgroundImage?.includes("url(")) {
+    return false;
+  }
+  const size = style.backgroundSize ?? "";
+  const repeat = style.backgroundRepeat ?? "";
+  return (
+    /cover|contain/.test(size) || /^(repeat|space|round)( (repeat|space|round))?$/.test(repeat)
   );
 }
 
-function isVisible(style: CSSStyleDeclaration): boolean {
-  return (
-    style.display !== "none" &&
-    style.visibility !== "hidden" &&
-    style.visibility !== "collapse" &&
-    style.opacity !== "0"
-  );
+function inlineSnapshot(element: HTMLElement): string {
+  return ROOT_STYLE_PROPERTIES.map((name) => element.style.getPropertyValue(name)).join("|");
+}
+
+/** The page's own colours at the root and body, for change detection. */
+function authorRootSignature(doc: Document): string {
+  return [doc.documentElement, doc.body]
+    .map((element) => {
+      if (!element) {
+        return "";
+      }
+      const style = getComputedStyle(element);
+      return `${style.backgroundColor}|${style.backgroundImage}|${style.color}|${style.colorScheme}`;
+    })
+    .join("||");
 }
 
 function sampleStyle(style: CSSStyleDeclaration): InspectedElement["samples"] {
   return {
     background: style.backgroundColor,
+    backgroundImage: style.backgroundImage,
     text: style.color,
-    border: style.borderTopColor,
+    paint: `${style.fill}|${style.stroke}`,
+    textShadow: style.textShadow,
+    pseudo: "",
+    borders: BORDER_SIDES.map(
+      (side) => `${style[`border${side.property}Color`]}/${style[`border${side.property}Style`]}`,
+    ).join("|"),
     display: style.display,
     visibility: style.visibility,
     opacity: style.opacity,
-    borderStyle: style.borderTopStyle,
+    iconMask: isIconMask(style),
+    blendMode: style.mixBlendMode,
+    imageFill: isImageFill(style),
   };
 }
+
+/**
+ * Inline properties that change how an element is coloured or whether it is
+ * shown. Anything else (transform, top, width, will-change …) is what scripts
+ * animate every frame and must not make the engine re-inspect the element.
+ */
+const COLOR_BEARING_PROPERTY =
+  /^(color|background(-.+)?|border(-(top|right|bottom|left))?-(color|style)|fill|stroke|opacity|display|visibility)$/;
 
 function inlineStyleSignature(element: Element): string {
   const style = (element as HTMLElement).style;
   return Array.from(style)
-    .filter((property) => !ENGINE_STYLE_PROPERTIES.includes(property as never))
+    .filter((property) => COLOR_BEARING_PROPERTY.test(property))
     .map((property) => `${property}:${style.getPropertyValue(property)}`)
     .join(";");
+}
+
+const css = (color: Rgba | null): string => (color ? rgbToCss(color) : "");
+
+/** What decides how an element and its subtree are coloured. */
+function colourSignature(inspection: InspectedElement): string {
+  return [
+    css(inspection.background),
+    css(inspection.text),
+    inspection.borders.map(css).join(","),
+    inspection.samples.backgroundImage,
+    inspection.samples.display,
+    inspection.samples.visibility,
+    inspection.samples.opacity,
+  ].join("|");
 }
 
 function samplesEqual(
@@ -186,70 +406,92 @@ function samplesEqual(
 ): boolean {
   return (
     left.background === right.background &&
+    left.backgroundImage === right.backgroundImage &&
     left.text === right.text &&
-    left.border === right.border &&
+    left.paint === right.paint &&
+    left.textShadow === right.textShadow &&
+    left.pseudo === right.pseudo &&
+    left.borders === right.borders &&
     left.display === right.display &&
     left.visibility === right.visibility &&
     left.opacity === right.opacity &&
-    left.borderStyle === right.borderStyle
+    left.iconMask === right.iconMask &&
+    left.blendMode === right.blendMode &&
+    left.imageFill === right.imageFill
   );
 }
 
-function stylePass(
-  element: Element,
-  style: CSSStyleDeclaration,
-): InspectedElement["pass"] {
-  if (
-    style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
-    (style.borderTopStyle !== "" &&
-      style.borderTopStyle !== "none" &&
-      style.borderTopStyle !== "hidden")
-  ) {
-    return "surface";
-  }
-  if (
-    element.matches(
-      "p, span, a, strong, em, b, i, small, time, cite, label, legend, dt, dd, li, td, th, blockquote, figcaption, h1, h2, h3, h4, h5, h6",
-    )
-  ) {
-    return "text";
-  }
-  return "light";
+/** Number of ancestors, crossing shadow boundaries. */
+function parentElementOf(element: Element): Element | null {
+  return element.parentElement ?? (element.getRootNode() as ShadowRoot).host ?? null;
 }
 
-function tokenColorFromVariable(
-  value: string,
-  tokens: ThemeTokens,
-): Rgba | null {
-  const variable = value.trim().match(/^var\(\s*(--darkr-[\w-]+)/)?.[1];
-  if (!variable) {
+function nodeDepth(element: Element): number {
+  let depth = 0;
+  let node: Node | null = element.parentNode;
+  while (node) {
+    depth += 1;
+    node = node.parentNode ?? (node as ShadowRoot).host ?? null;
+  }
+  return depth;
+}
+
+/** Tag names compare case-insensitively: SVG and MathML report lowercase. */
+function isSkippedElement(element: Element): boolean {
+  return SKIP_SUBTREES.has(element.localName.toUpperCase());
+}
+
+function hasBorderStyle(value: string): boolean {
+  return value !== "none" && value !== "hidden";
+}
+
+/** A colour worth mapping: parseable and actually painted (alpha >= 0.05). */
+/** Mean of the colour stops in a computed gradient `background-image`. */
+function gradientColor(value: string): Rgb | null {
+  if (!value.includes("gradient(")) {
     return null;
   }
-  const mapping: Record<string, Rgb> = {
-    "--darkr-bg": tokens.background,
-    "--darkr-raised": tokens.raised,
-    "--darkr-sunken": tokens.sunken,
-    "--darkr-text": tokens.text,
-    "--darkr-muted": tokens.muted,
-    "--darkr-border": tokens.border,
-    "--darkr-link": tokens.link,
-    "--darkr-visited": tokens.visited,
-    "--darkr-input-bg": tokens.inputBackground,
-    "--darkr-input-text": tokens.inputText,
-    "--darkr-code-bg": tokens.codeBackground,
-    "--darkr-code-text": tokens.codeText,
-    "--darkr-selection": tokens.selection,
-  };
-  const resolved = mapping[variable];
-  return resolved ? { ...resolved, a: 1 } : null;
+  const stops = (value.match(/rgba?\([^)]*\)/g) ?? [])
+    .map((stop) => parseColorOrNull(stop))
+    .filter((color): color is Rgba => color !== null && color.a > 0);
+  if (stops.length === 0) {
+    return null;
+  }
+  const mean = (channel: "r" | "g" | "b") =>
+    stops.reduce((sum, color) => sum + color[channel], 0) / stops.length;
+  return { r: mean("r"), g: mean("g"), b: mean("b") };
 }
 
-function inspectableColor(
-  value: string,
-  tokens: ThemeTokens | null,
-): Rgba | null {
-  return parseColorOrNull(value) ??
-    (tokens ? tokenColorFromVariable(value, tokens) : null);
+function isBlended(samples: InspectedElement["samples"]): boolean {
+  return Boolean(samples.blendMode) && samples.blendMode !== "normal";
+}
+
+/** A background that cannot be themed: text on it is judged by its real colour. */
+function keptBackdrop(samples: InspectedElement["samples"]): Backdrop | null {
+  const color = inspectableColor(samples.background);
+  return color ? { kind: "translucent", color, alpha: color.a } : null;
+}
+
+function readBackdrop(samples: InspectedElement["samples"]): Backdrop | null {
+  const painted = isBlended(samples) ? inspectableColor(samples.background) : null;
+  if (painted) {
+    // A blended highlight is judged by its own colour and left as authored.
+    return { kind: "translucent", color: painted, alpha: painted.a };
+  }
+  const gradient = gradientColor(samples.backgroundImage);
+  if (gradient) {
+    return { kind: "gradient", color: gradient };
+  }
+  const background = parseColorOrNull(samples.background);
+  if (background && isPainted(background) && background.a < 0.82) {
+    return { kind: "translucent", color: background, alpha: background.a };
+  }
+  return null;
+}
+
+function inspectableColor(value: string): Rgba | null {
+  const color = parseColorOrNull(value);
+  return color && isPainted(color) ? color : null;
 }
 
 function getOriginalSurface(doc: Document): Rgba {
@@ -257,8 +499,7 @@ function getOriginalSurface(doc: Document): Rgba {
   const bodyStyle = doc.body ? getComputedStyle(doc.body) : null;
   return (
     (bodyStyle ? opaqueColor(bodyStyle.backgroundColor) : null) ??
-    opaqueColor(rootStyle.backgroundColor) ??
-    { r: 255, g: 255, b: 255, a: 1 }
+    opaqueColor(rootStyle.backgroundColor) ?? { r: 255, g: 255, b: 255, a: 1 }
   );
 }
 
@@ -267,8 +508,7 @@ function detectNativeDark(doc: Document): boolean {
   const bodyStyle = doc.body ? getComputedStyle(doc.body) : null;
   const surface = getOriginalSurface(doc);
   const style = bodyStyle ?? rootStyle;
-  const foreground =
-    parseColorOrNull(style.color) ??
+  const foreground = parseColorOrNull(style.color) ??
     parseColorOrNull(rootStyle.color) ?? { r: 0, g: 0, b: 0, a: 1 };
   const darkSurface = relativeLuminance(surface) < NATIVE_DARK_THRESHOLD;
   const readableLightText =
@@ -280,10 +520,21 @@ function detectNativeDark(doc: Document): boolean {
     Boolean(
       doc.querySelector(
         'meta[name="color-scheme"][content*="dark"], meta[name="theme-color"][content]',
-      ) &&
-        darkSurface,
+      ) && darkSurface,
     );
   return darkSurface && (readableLightText || declaresDarkScheme);
+}
+
+/**
+ * Darkr's rules go in a cascade layer: an `!important` declaration in a layer
+ * beats every unlayered `!important` one whatever its specificity, which is how
+ * `#app .card p { color: … !important }` themes win or lose. Browsers without
+ * layers get the plain rules.
+ */
+const SUPPORTS_LAYERS = typeof CSSLayerBlockRule !== "undefined";
+const LAYER = "darkr";
+function layered(css: string): string {
+  return SUPPORTS_LAYERS ? `@layer ${LAYER} {\n${css}\n}` : css;
 }
 
 function buildDocumentCss(tokens: ThemeTokens): string {
@@ -291,134 +542,155 @@ function buildDocumentCss(tokens: ThemeTokens): string {
     .map(([name, value]) => `${name}: ${value};`)
     .join("\n");
 
-  return `
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} {
+  return `@media screen {
+${SEMANTIC_ROOT} {
   ${variables}
-  background-color: var(--darkr-bg) !important;
-  color-scheme: var(--darkr-scheme) !important;
   accent-color: var(--darkr-link);
   scrollbar-color: var(--darkr-border) var(--darkr-bg);
 }
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} body {
+}
+${layered(`@media screen {
+${SEMANTIC_ROOT} {
+  color-scheme: var(--darkr-scheme) !important;
+}
+/* A page that paints its own image behind everything keeps its colours: Darkr
+   would otherwise put light text on a light photo or texture. */
+${SEMANTIC_ROOT}:not([${PAGE_IMAGE_ATTRIBUTE}]) {
+  background-color: var(--darkr-bg) !important;
+}
+${SEMANTIC_ROOT}:not([${PAGE_IMAGE_ATTRIBUTE}]) body {
   background-color: var(--darkr-bg) !important;
   color: var(--darkr-text) !important;
 }
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} a {
+${SEMANTIC_ROOT} :is(${EDITABLE_SELECTOR}) :where(*),
+${SEMANTIC_ROOT}[${DESIGN_MODE_ATTRIBUTE}] body :where(*) {
+  color: inherit !important;
+  background-color: transparent !important;
+}
+/* Links the author left unstyled. Author-coloured links are sampled like any
+   other text. */
+${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${LINK_TOKEN}"] {
   color: var(--darkr-link) !important;
 }
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} a:visited {
+${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${LINK_TOKEN}"]:visited {
   color: var(--darkr-visited) !important;
 }
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} :where(input, textarea, select, option) {
-  background-color: var(--darkr-input-bg) !important;
-  color: var(--darkr-input-text) !important;
-  border-color: var(--darkr-border) !important;
+/* Regions painted by a canvas or image keep the page's own light controls. */
+${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${UNMAPPED_TOKEN}"] {
+  color-scheme: normal;
 }
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} :where(fieldset, legend) {
-  border-color: var(--darkr-border) !important;
-}
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} :where(select, option):not([multiple]) {
-  background-color: var(--darkr-raised) !important;
-}
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} :where(input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"]) {
-  background-color: transparent !important;
+/* Things sampling cannot reach. */
+${SEMANTIC_ROOT} :where(input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"]) {
   accent-color: var(--darkr-link);
 }
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} :where(input[type="button"], input[type="submit"], input[type="reset"]) {
-  background-color: var(--darkr-raised) !important;
-}
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} :where(input, textarea)::placeholder {
+${SEMANTIC_ROOT} :where(input, textarea)::placeholder {
   color: var(--darkr-muted) !important;
   opacity: 1 !important;
 }
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} :where(input, textarea) {
-  -webkit-text-fill-color: var(--darkr-input-text);
+${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${UNMAPPED_TOKEN}"] :where(input, textarea)::placeholder {
+  color: GrayText !important;
 }
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} :where(input, textarea):-webkit-autofill {
+${SEMANTIC_ROOT} :where(input, textarea):-webkit-autofill {
   -webkit-text-fill-color: var(--darkr-input-text) !important;
   box-shadow: 0 0 0 1000px var(--darkr-input-bg) inset !important;
 }
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} :where(button, [role="button"], input[type="button"], input[type="submit"]) {
-  color: var(--darkr-text) !important;
-}
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} :where(code, pre, kbd, samp) {
-  background-color: var(--darkr-code-bg) !important;
-  color: var(--darkr-code-text) !important;
-  border-color: var(--darkr-border) !important;
-}
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} :where(hr, table, thead, tbody, tfoot, tr, td, th) {
-  border-color: var(--darkr-border) !important;
-}
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} :where(dialog, [role="dialog"], [role="menu"], [role="tooltip"]) {
-  background-color: var(--darkr-raised) !important;
-  color: var(--darkr-text) !important;
-  border-color: var(--darkr-border) !important;
-}
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} dialog::backdrop {
+${SEMANTIC_ROOT} dialog::backdrop {
   background: rgb(0 0 0 / 62%) !important;
 }
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} ::selection {
-  background: var(--darkr-selection) !important;
-  color: var(--darkr-text) !important;
+/* Deliberately no ::selection rule. PDF text layers (PDF.js, LMS document
+   viewers) are transparent text over a painted page and rely on their own
+   translucent, colourless highlight; forcing a selection colour painted the
+   hidden text, and forcing an opaque background covered the page. */
+${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${NO_SHADOW_TOKEN}"] {
+  text-shadow: none !important;
 }
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} [${SURFACE_ATTRIBUTE}] {
-  background-color: var(${ELEMENT_SURFACE_VARIABLE}) !important;
-}
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} [${TEXT_ATTRIBUTE}] {
-  color: var(${ELEMENT_TEXT_VARIABLE}) !important;
-}
-:root.${ROOT_CLASS}.${SEMANTIC_CLASS} [${BORDER_ATTRIBUTE}] {
-  border-color: var(${ELEMENT_BORDER_VARIABLE}) !important;
-}
-:root.${ROOT_CLASS}.${GRAYSCALE_CLASS} {
+${GRAYSCALE_ROOT} {
   filter: grayscale(var(--darkr-grayscale)) !important;
 }
-@media (forced-colors: active) {
-  :root.${ROOT_CLASS} {
-    filter: none !important;
-  }
-}
+}`)}
 `;
 }
 
 function buildShadowCss(): string {
-  return `
+  return `@media screen {
 :host {
-  background-color: var(--darkr-bg, #17181b);
   color: var(--darkr-text, #f4f1ea);
 }
-:host :where(h1, h2, h3, h4, h5, h6, p, li, dt, dd, blockquote, figcaption, td, th, label, legend, caption, summary) {
-  color: var(--darkr-text, #f4f1ea) !important;
 }
-:host a { color: var(--darkr-link, #84aef6) !important; }
-:host a:visited { color: var(--darkr-visited, #bf9aeb) !important; }
-:host :where(code, pre, kbd, samp) {
-  background-color: var(--darkr-code-bg, #2c2d31) !important;
-  color: var(--darkr-code-text, #e7e1d2) !important;
-}
-:host [${SURFACE_ATTRIBUTE}] {
-  background-color: var(${ELEMENT_SURFACE_VARIABLE}) !important;
-}
-:host [${TEXT_ATTRIBUTE}] { color: var(${ELEMENT_TEXT_VARIABLE}) !important; }
-:host [${BORDER_ATTRIBUTE}] { border-color: var(${ELEMENT_BORDER_VARIABLE}) !important; }
+${layered(`@media screen {
+:host [${ELEMENT_ATTRIBUTE}~="${NO_SHADOW_TOKEN}"] { text-shadow: none !important; }
+}`)}
 `;
 }
 
 export class ThemeEngine {
   private readonly doc: Document;
   private readonly win: IdleWindow;
-  private readonly inspections = new Map<Element, InspectedElement>();
+  private readonly inspections = new ElementRecords<InspectedElement>();
+  private bodyAuthor: {
+    text: Rgba | null;
+    fill: Rgba | null;
+    stroke: Rgba | null;
+    image: boolean;
+    surface: Rgb;
+  } | null = null;
   private readonly shadowStyles = new Map<ShadowRoot, HTMLStyleElement>();
   private readonly shadowObservers = new Map<ShadowRoot, MutationObserver>();
   private readonly queuedElements = new Set<Element>();
   private observer: MutationObserver | null = null;
+  private rootObserver: MutationObserver | null = null;
+  private desiredRootValue: string | null = null;
+  private redetectTimer: number | null = null;
+  private redetectFirstRequest = 0;
+  /** The page's own root/body colours as of the last detection (clean read). */
+  private rootSignature: string | null = null;
+  private readonly rootStyleSnapshots = new WeakMap<Element, string>();
+  private shadowSweepTimer: number | null = null;
+  private stateRules: StateRule[] = [];
+  /** Selectors of rules painting with currentColor, as one `:is()` list per property. */
+  private currentColorSelectors = { fill: "", stroke: "" };
+  /** Elements whose own colour an icon inside them follows (currentColor). */
+  private iconHosts = new WeakSet<Element>();
+  private stateSheets = new Map<CSSStyleSheet, { length: number; rules: StateRule[] }>();
+  private stateScanTimer: number | null = null;
+  private readonly onResourceLoad = (event: Event): void => {
+    const target = event.target as Element | null;
+    if (target && (target.localName === "link" || target.localName === "style")) {
+      this.scheduleStateScan();
+    } else if (target?.localName === "img") {
+      this.pendingMedia.add(target);
+      this.scheduleBatchWork();
+    }
+  };
   private style: HTMLStyleElement | null = null;
+  private readonly palette = new Palette();
   private batchHandle: number | null = null;
   private idleHandle: number | null = null;
   private removalsSincePrune = 0;
+  /** Set by abandon(): another instance owns the page, so never write again. */
+  private abandoned = false;
+  /** A 2.0.0 script is still running here and may put its own marks back. */
+  private legacyGuard = false;
   /** Inspected elements whose author colors must be re-read before styling. */
   private readonly resampleQueue = new Set<Element>();
-  private readonly containerSignatures = new WeakMap<Element, string>();
+  /** Targets of class / ARIA toggles seen since the last frame. */
+  private readonly toggled = new Set<Element>();
+  private prioritiseNext = false;
+  /** Inline colour changes per element, and the elements that change too often. */
+  private readonly styleChurn = new WeakMap<Element, { start: number; count: number }>();
+  private animated = new WeakSet<Element>();
+  /** Rules for editor content by selector; null when nothing needs restating. */
+  private readonly editorRules = new Map<string, EditorRule | null>();
+  private readonly dirtyEditors = new Set<Element>();
+  /** Containers found to be pictures (see regions.ts). */
+  private pictures = new WeakSet<Element>();
+  /** Which shape each SVG label sits on, and which shapes carry one. */
+  private labelUnder = new WeakMap<Element, Element>();
+  private labelledShapes = new WeakSet<Element>();
+  /** Outermost <svg> elements already analysed; true when they have labels. */
+  private drawings = new WeakMap<Element, boolean>();
+  /** Canvases and images not yet checked for a picture container. */
+  private readonly pendingMedia = new Set<Element>();
   private state: EngineState = {
     config: null,
     overrideNativeDark: false,
@@ -430,6 +702,19 @@ export class ThemeEngine {
   constructor(doc: Document = document, win: Window = window) {
     this.doc = doc;
     this.win = win as IdleWindow;
+    this.palette.onAdd = (entry) => this.appendPaletteRule(entry);
+    this.palette.boost = SUPPORTS_LAYERS ? "" : ":not(#\\#):not(#\\#)";
+  }
+
+  /** The CSS colour Darkr currently paints for one role of an element (tests/debugging). */
+  paletteValue(element: Element, role: PaletteRole): string | null {
+    for (const token of (element.getAttribute(ELEMENT_ATTRIBUTE) ?? "").split(" ")) {
+      const entry = this.palette.byToken(token);
+      if (entry && token === entry.token && entry.role === role) {
+        return entry.value;
+      }
+    }
+    return null;
   }
 
   get status(): {
@@ -439,16 +724,17 @@ export class ThemeEngine {
     mode: ThemeConfig["mode"];
   } {
     return {
-      active:
-        this.doc.documentElement.classList.contains(ROOT_CLASS) &&
-        this.state.config !== null,
-      semanticActive: this.doc.documentElement.classList.contains(SEMANTIC_CLASS),
+      active: this.doc.documentElement.hasAttribute(ROOT_ATTRIBUTE) && this.state.config !== null,
+      semanticActive: this.doc.documentElement.getAttribute(ROOT_ATTRIBUTE) === SEMANTIC_VALUE,
       nativeDark: this.state.nativeDark,
       mode: this.state.config?.mode ?? "original",
     };
   }
 
   apply(config: ThemeConfig, options: ApplyOptions = {}): void {
+    if (this.abandoned) {
+      return;
+    }
     const overrideNativeDark = options.overrideNativeDark === true;
     if (
       this.state.hasApplied &&
@@ -470,12 +756,12 @@ export class ThemeEngine {
 
     // Detection must see the page's own styling, so it is cached from the
     // first apply and only recomputed after a clear().
-    const nativeDark = this.state.hasApplied
-      ? this.state.nativeDark
-      : detectNativeDark(this.doc);
+    const nativeDark = this.state.hasApplied ? this.state.nativeDark : detectNativeDark(this.doc);
+    if (!this.state.hasApplied) {
+      this.rootSignature = this.readAuthorStyles(() => authorRootSignature(this.doc));
+    }
 
-    const preserveDarkPage =
-      nativeDark && config.mode !== "grayscale" && !overrideNativeDark;
+    const preserveDarkPage = nativeDark && config.mode !== "grayscale" && !overrideNativeDark;
     if (preserveDarkPage) {
       this.teardownPageRendering();
       this.state = {
@@ -485,16 +771,19 @@ export class ThemeEngine {
         nativeDark,
         hasApplied: true,
       };
+      this.ensureRootObserver();
       return;
     }
 
     const previousMode = this.state.config?.mode;
     const wasSemantic = Boolean(
-      previousMode &&
-        previousMode !== "grayscale" &&
-        previousMode !== "original",
+      previousMode && previousMode !== "grayscale" && previousMode !== "original",
     );
     const isSemantic = config.mode !== "grayscale";
+    // Palette entries recompute from the new tokens by themselves. Only
+    // elements whose marks were derived from token-dependent values need
+    // another pass, and only when the scheme (light/dark) is unchanged.
+    const sameScheme = this.state.tokens?.scheme === tokens.scheme;
 
     this.state = {
       config: { ...config },
@@ -504,22 +793,28 @@ export class ThemeEngine {
       hasApplied: true,
     };
 
+    this.palette.setTokens(tokens);
+    this.refreshCurrentColorSelectors();
+    this.doc.addEventListener("load", this.onResourceLoad, true);
+
     if (wasSemantic && !isSemantic) {
       this.clearElements();
       this.clearShadowStyles();
     }
 
     if (isSemantic) {
-      this.restyleExistingElements();
+      this.restyleExistingElements(wasSemantic && sameScheme);
       if (this.inspections.size === 0) {
         this.inspectInitialPage();
       }
     }
 
     this.installStyle(tokens);
-    root.classList.add(ROOT_CLASS);
-    root.classList.toggle(SEMANTIC_CLASS, isSemantic);
-    root.classList.toggle(GRAYSCALE_CLASS, config.mode === "grayscale");
+    this.desiredRootValue = isSemantic ? SEMANTIC_VALUE : GRAYSCALE_VALUE;
+    root.setAttribute(ROOT_ATTRIBUTE, this.desiredRootValue);
+    root.toggleAttribute(DESIGN_MODE_ATTRIBUTE, this.doc.designMode === "on");
+    root.toggleAttribute(PAGE_IMAGE_ATTRIBUTE, isSemantic && this.getBodyAuthor().image);
+    this.ensureRootObserver();
 
     if (isSemantic) {
       this.ensureObserver();
@@ -530,6 +825,11 @@ export class ThemeEngine {
   }
 
   clear(): void {
+    if (this.abandoned) {
+      return;
+    }
+    this.bodyAuthor = null;
+    this.stopRootObserver();
     this.teardownPageRendering();
     this.state = {
       config: null,
@@ -540,16 +840,178 @@ export class ThemeEngine {
     };
   }
 
+  /**
+   * Watches the root and body for page code that undoes or invalidates the
+   * theme: attribute resets, removal of Darkr's stylesheet, and the page
+   * switching its own light/dark theme after load.
+   */
+  private ensureRootObserver(): void {
+    if (!this.rootObserver) {
+      this.rootObserver = new MutationObserver((records) => {
+        let heal = false;
+        let redetect = false;
+        for (const record of records) {
+          if (record.type === "childList") {
+            heal = true;
+            if (record.target === this.doc.documentElement) {
+              this.observeBody();
+            }
+          } else if (record.attributeName === ROOT_ATTRIBUTE) {
+            heal = true;
+          } else if (record.attributeName === "style") {
+            // Scroll variables and scroll locks rewrite these constantly; only a
+            // change to a colour-bearing property matters.
+            const target = record.target as HTMLElement;
+            const snapshot = inlineSnapshot(target);
+            if (snapshot !== this.rootStyleSnapshots.get(target)) {
+              this.rootStyleSnapshots.set(target, snapshot);
+              redetect = true;
+            }
+          } else {
+            if (this.legacyGuard && record.attributeName === "class") {
+              removeLegacyRootClasses(this.doc.documentElement);
+            }
+            redetect = true;
+          }
+        }
+        if (heal) {
+          this.healRoot();
+        }
+        if (redetect) {
+          this.scheduleRedetect();
+        }
+      });
+    }
+    const options = { attributes: true, attributeFilter: ROOT_WATCHED_ATTRIBUTES };
+    this.rootObserver.observe(this.doc.documentElement, { ...options, childList: true });
+    if (this.doc.head) {
+      this.rootObserver.observe(this.doc.head, { childList: true });
+    }
+    this.observeBody();
+  }
+
+  private observeBody(): void {
+    for (const element of [this.doc.documentElement, this.doc.body]) {
+      if (element && !this.rootStyleSnapshots.has(element)) {
+        this.rootStyleSnapshots.set(element, inlineSnapshot(element as HTMLElement));
+      }
+    }
+    if (this.rootObserver && this.doc.body) {
+      this.rootObserver.observe(this.doc.body, {
+        attributes: true,
+        attributeFilter: ROOT_WATCHED_ATTRIBUTES,
+      });
+    }
+  }
+
+  private stopRootObserver(): void {
+    this.rootObserver?.disconnect();
+    this.rootObserver = null;
+    if (this.shadowSweepTimer !== null) {
+      this.win.clearTimeout(this.shadowSweepTimer);
+      this.shadowSweepTimer = null;
+    }
+    if (this.redetectTimer !== null) {
+      this.win.clearTimeout(this.redetectTimer);
+      this.redetectTimer = null;
+    }
+  }
+
+  /** Puts back the root attribute or stylesheet when page code removed them. */
+  private healRoot(): void {
+    if (this.legacyGuard) {
+      this.removeLegacyMarks();
+    }
+    const tokens = this.state.tokens;
+    if (!tokens || this.desiredRootValue === null) {
+      return;
+    }
+    const root = this.doc.documentElement;
+    if (root.getAttribute(ROOT_ATTRIBUTE) !== this.desiredRootValue) {
+      root.setAttribute(ROOT_ATTRIBUTE, this.desiredRootValue);
+    }
+    if (!this.style?.isConnected) {
+      this.style = null;
+      this.installStyle(tokens);
+    }
+  }
+
+  /**
+   * Debounced: a page that keeps changing these attributes is detected once it
+   * pauses, and at the latest REDETECT_MAX_WAIT_MS after the first change.
+   */
+  private scheduleRedetect(): void {
+    const now = Date.now();
+    if (this.redetectTimer !== null) {
+      if (now - this.redetectFirstRequest >= REDETECT_MAX_WAIT_MS) {
+        return;
+      }
+      this.win.clearTimeout(this.redetectTimer);
+    } else {
+      this.redetectFirstRequest = now;
+    }
+    const wait = Math.min(
+      REDETECT_DELAY_MS,
+      REDETECT_MAX_WAIT_MS - (now - this.redetectFirstRequest),
+    );
+    this.redetectTimer = this.win.setTimeout(
+      () => {
+        this.redetectTimer = null;
+        this.redetectNativeDark();
+      },
+      Math.max(0, wait),
+    );
+  }
+
+  /**
+   * Native-dark detection normally runs once. A page that applies or toggles
+   * its own dark theme later changes root/body attributes; re-run detection
+   * with Darkr's rules off and switch between theming and standing down.
+   */
+  private redetectNativeDark(): void {
+    const config = this.state.config;
+    if (
+      !config ||
+      !this.state.tokens ||
+      config.mode === "grayscale" ||
+      this.state.overrideNativeDark
+    ) {
+      return;
+    }
+    const { nativeDark, signature } = this.readAuthorStyles(() => ({
+      nativeDark: detectNativeDark(this.doc),
+      signature: authorRootSignature(this.doc),
+    }));
+    if (nativeDark !== this.state.nativeDark) {
+      this.refresh();
+    } else if (signature !== this.rootSignature) {
+      // The page re-coloured itself (a theme class on <body>): read it all again.
+      this.rootSignature = signature;
+      this.resampleAll();
+    }
+  }
+
   private teardownPageRendering(): void {
+    this.doc.removeEventListener("load", this.onResourceLoad, true);
+    if (this.stateScanTimer !== null) {
+      this.win.clearTimeout(this.stateScanTimer);
+      this.stateScanTimer = null;
+    }
+    this.stateRules = [];
+    this.stateSheets = new Map();
     this.stopObserver();
     this.cancelScheduledWork();
     this.clearElements();
     this.clearShadowStyles();
     this.style?.remove();
     this.style = null;
+    this.palette.clear();
 
     const root = this.doc.documentElement;
-    root.classList.remove(ROOT_CLASS, SEMANTIC_CLASS, GRAYSCALE_CLASS);
+    root.removeAttribute(ROOT_ATTRIBUTE);
+    this.desiredRootValue = null;
+    root.removeAttribute(DESIGN_MODE_ATTRIBUTE);
+    root.removeAttribute(PAGE_IMAGE_ATTRIBUTE);
     for (const name of ROOT_VARIABLES) {
       root.style.removeProperty(name);
     }
@@ -559,9 +1021,59 @@ export class ThemeEngine {
     this.clear();
   }
 
+  /**
+   * Stops for good without undoing anything on the page: only this instance's
+   * observers, timers and style elements go. Element and root attributes may
+   * already belong to the newer content script that asked for this.
+   */
+  abandon(): void {
+    this.doc.removeEventListener("load", this.onResourceLoad, true);
+    if (this.stateScanTimer !== null) {
+      this.win.clearTimeout(this.stateScanTimer);
+      this.stateScanTimer = null;
+    }
+    this.stopRootObserver();
+    this.stopObserver();
+    this.cancelScheduledWork();
+    for (const observer of this.shadowObservers.values()) {
+      observer.disconnect();
+    }
+    this.shadowObservers.clear();
+    for (const style of this.shadowStyles.values()) {
+      style.remove();
+    }
+    this.shadowStyles.clear();
+    this.style?.remove();
+    this.style = null;
+    this.desiredRootValue = null;
+    this.state = { ...this.state, config: null, tokens: null, hasApplied: false };
+    this.inspections.clear();
+    this.queuedElements.clear();
+    this.resampleQueue.clear();
+    this.abandoned = true;
+  }
+
+  /**
+   * 2.0.0 cannot be told to stop. Keep removing the stylesheet and root classes
+   * it may re-create (its element marks do nothing without them).
+   */
+  guardAgainstLegacy(): void {
+    this.legacyGuard = true;
+  }
+
+  private removeLegacyMarks(): void {
+    removeLegacyRootClasses(this.doc.documentElement);
+    for (const style of this.doc.querySelectorAll(`style#${STYLE_ID}`)) {
+      if (style !== this.style) {
+        style.remove();
+      }
+    }
+  }
+
   /** Stop observers during navigation teardown; data is restored on next load. */
   suspend(): void {
     this.stopObserver();
+    this.stopRootObserver();
     for (const observer of this.shadowObservers.values()) {
       observer.disconnect();
     }
@@ -580,8 +1092,56 @@ export class ThemeEngine {
       return;
     }
     const overrideNativeDark = this.state.overrideNativeDark;
+    // A themed page is re-read in place: every mark stays until its element has
+    // been looked at again, so nothing flashes back to the author's colours.
+    if (
+      this.state.hasApplied &&
+      this.state.tokens &&
+      !(this.state.nativeDark && !overrideNativeDark) &&
+      config.mode !== "grayscale" &&
+      this.inspections.size > 0 &&
+      !this.abandoned
+    ) {
+      const { nativeDark, signature } = this.readAuthorStyles(() => ({
+        nativeDark: detectNativeDark(this.doc),
+        signature: authorRootSignature(this.doc),
+      }));
+      if (nativeDark === this.state.nativeDark || overrideNativeDark) {
+        this.rootSignature = signature;
+        this.resampleAll();
+        return;
+      }
+    }
     this.clear();
     this.apply(config, { overrideNativeDark });
+  }
+
+  /** Re-reads every inspected element, and looks at new ones, those in view first. */
+  private resampleAll(): void {
+    this.bodyAuthor = null;
+    // Everything the engine knows of, plus anything the first pass never saw
+    // (shadow roots attached since, content that arrived while observing was off).
+    const everything = new Set<Element>(this.inspections.keys());
+    for (const element of this.queuedElements) {
+      everything.add(element);
+    }
+    for (const element of this.collectElements(this.doc.documentElement)) {
+      everything.add(element);
+    }
+    const near = this.viewportElements();
+    const inView: Element[] = [];
+    const rest: Element[] = [];
+    for (const element of everything) {
+      (near?.has(element) ? inView : rest).push(element);
+    }
+    this.queuedElements.clear();
+    for (const element of [...inView, ...rest]) {
+      if (this.inspections.has(element)) {
+        this.resampleQueue.add(element);
+      }
+      this.queuedElements.add(element);
+    }
+    this.scheduleBatchWork();
   }
 
   /** Reattach work after Safari restores a page from the back/forward cache. */
@@ -601,10 +1161,205 @@ export class ThemeEngine {
    */
   flush(): void {
     this.cancelScheduledWork();
+    this.processToggles();
     const queued = [...this.queuedElements];
     this.queuedElements.clear();
-    this.resampleFlagged(queued);
     this.processElements(queued);
+  }
+
+  /**
+   * Shadow roots can be attached after their host was inspected, and the DOM
+   * offers no event for it. After the page changes, look again (debounced) at
+   * inspected elements that now have an unstyled shadow root.
+   */
+  private scheduleShadowSweep(): void {
+    if (this.shadowSweepTimer !== null) {
+      return;
+    }
+    this.shadowSweepTimer = this.win.setTimeout(() => {
+      this.shadowSweepTimer = null;
+      if (!this.state.tokens || this.state.config?.mode === "grayscale") {
+        return;
+      }
+      for (const element of this.inspections.keys()) {
+        const root = element.shadowRoot;
+        if (root && !this.shadowStyles.has(root)) {
+          this.attachShadowStyle(root);
+          for (const child of root.children) {
+            this.queueSubtree(child);
+          }
+        }
+      }
+      if (this.queuedElements.size > 0) {
+        this.scheduleBatchWork();
+      }
+    }, SHADOW_SWEEP_DELAY_MS);
+  }
+
+  /**
+   * Hover, focus and active colours come from the page's readable style sheets
+   * (see state-rules.ts). Re-scanned when sheets are added or finish loading.
+   */
+  private scheduleStateScan(): void {
+    if (this.stateScanTimer !== null) {
+      return;
+    }
+    this.stateScanTimer = this.win.setTimeout(() => {
+      this.stateScanTimer = null;
+      const tokens = this.state.tokens;
+      if (!tokens || this.state.config?.mode === "grayscale" || !this.style) {
+        return;
+      }
+      this.scanStateRules(tokens);
+    }, STATE_SCAN_DELAY_MS);
+  }
+
+  /**
+   * Re-reads the page's sheets. A sheet already seen is reused as long as its
+   * rule count is unchanged, and when sheets were only added, only their rules
+   * are appended to Darkr's sheet instead of re-emitting everything.
+   */
+  private scanStateRules(tokens: ThemeTokens): void {
+    const seen = new Map<CSSStyleSheet, { length: number; rules: StateRule[] }>();
+    const added: StateRule[] = [];
+    let rewrite = false;
+    const all: StateRule[] = [];
+    for (const sheet of Array.from(this.doc.styleSheets)) {
+      if (this.style && sheet.ownerNode === this.style) {
+        continue;
+      }
+      let length = -1;
+      try {
+        length = sheet.cssRules.length;
+      } catch {
+        // Cross-origin: nothing to read.
+      }
+      const known = this.stateSheets.get(sheet);
+      if (known && known.length === length) {
+        seen.set(sheet, known);
+        all.push(...known.rules);
+        continue;
+      }
+      const rules = length < 0 ? [] : (collectSheetStateRules(sheet) ?? []);
+      seen.set(sheet, { length, rules });
+      all.push(...rules);
+      if (known) {
+        rewrite = true; // an existing sheet changed: its old rules must go
+      } else {
+        added.push(...rules);
+      }
+    }
+    for (const sheet of this.stateSheets.keys()) {
+      if (!seen.has(sheet)) {
+        rewrite = true; // a sheet was removed
+      }
+    }
+    this.stateSheets = seen;
+    this.stateRules = all.slice(0, STATE_RULE_LIMIT);
+    this.refreshCurrentColorSelectors();
+    if (rewrite || !this.style) {
+      this.installStyle(tokens);
+      return;
+    }
+    for (const rule of added) {
+      if (this.stateRules.includes(rule)) {
+        this.insertRule(this.style, layered(this.stateRuleCss(rule)));
+      }
+    }
+  }
+
+  /** Re-reads which rules paint with currentColor; icons inspected before then are re-read. */
+  private refreshCurrentColorSelectors(): void {
+    const found = collectCurrentColorSelectors(this.doc);
+    const next = {
+      fill: found.fill.length ? `:is(${found.fill.join(", ")})` : "",
+      stroke: found.stroke.length ? `:is(${found.stroke.join(", ")})` : "",
+    };
+    if (
+      next.fill === this.currentColorSelectors.fill &&
+      next.stroke === this.currentColorSelectors.stroke
+    ) {
+      return;
+    }
+    this.currentColorSelectors = next;
+    for (const [element, inspection] of this.inspections) {
+      if (inspection.fill || inspection.stroke) {
+        this.resampleQueue.add(element);
+        this.queuedElements.add(element);
+      }
+    }
+    if (this.queuedElements.size > 0) {
+      this.scheduleBatchWork();
+    }
+  }
+
+  private stateCss(): string {
+    return this.stateRules.map((rule) => this.stateRuleCss(rule)).join("\n");
+  }
+
+  private stateRuleCss(rule: StateRule): string {
+    const body: string[] = [];
+    let surface = PAGE_SURFACE;
+    if (rule.background) {
+      const entry = this.palette.quiet("s", rule.background);
+      body.push(`background-color: ${entry.value} !important;`);
+      surface = `e${entry.id}`;
+    }
+    if (rule.text) {
+      body.push(`color: ${this.palette.quiet("t", rule.text, surface).value} !important;`);
+    }
+    if (rule.border) {
+      body.push(
+        `border-color: ${this.palette.quiet("ba", rule.border, surface).value} !important;`,
+      );
+    }
+    const outside = `:not([${ELEMENT_ATTRIBUTE}~="${UNMAPPED_TOKEN}"] *)`;
+    // A selector that starts at the root (`html.dark a:hover`) keeps its own
+    // root compound: it is merged with Darkr's, not placed under it.
+    const selector = rule.selectors
+      .map((part) =>
+        /^(?::root|html)(?![\w-])/.test(part)
+          ? `${SEMANTIC_ROOT}${part.replace(/^(?::root|html)/, "")}${outside}`
+          : `${SEMANTIC_ROOT} ${part}${outside}`,
+      )
+      .join(", ");
+    const open = ["@media screen", ...rule.wrappers].map((wrapper) => `${wrapper} {`).join(" ");
+    const close = " }".repeat(rule.wrappers.length + 1);
+    return `${open} ${selector} { ${body.join(" ")} }${close}`;
+  }
+
+  private paletteCss(scope: string): string {
+    return layered(
+      this.palette
+        .rules(scope)
+        .map((css) => `@media screen { ${css} }`)
+        .join("\n"),
+    );
+  }
+
+  private appendPaletteRule(entry: PaletteEntry): void {
+    if (this.style) {
+      this.insertRule(
+        this.style,
+        layered(`@media screen { ${this.palette.rule(SEMANTIC_ROOT, entry)} }`),
+      );
+    }
+    for (const style of this.shadowStyles.values()) {
+      this.insertRule(style, layered(`@media screen { ${this.palette.rule(":host", entry)} }`));
+    }
+  }
+
+  private insertRule(style: HTMLStyleElement, css: string): void {
+    try {
+      const sheet = style.sheet;
+      if (sheet) {
+        sheet.insertRule(css, sheet.cssRules.length);
+        return;
+      }
+    } catch {
+      // Fall through to the text fallback.
+    }
+    style.append(this.doc.createTextNode(`\n${css}`));
   }
 
   private installStyle(tokens: ThemeTokens): void {
@@ -612,21 +1367,25 @@ export class ThemeEngine {
       this.style = this.doc.createElement("style");
       this.style.id = STYLE_ID;
       this.style.setAttribute(IGNORE_ATTRIBUTE, "");
-      (this.doc.head ?? this.doc.documentElement).append(this.style);
+      // First in the document, so the page's own layers rank after Darkr's.
+      (this.doc.head ?? this.doc.documentElement).prepend(this.style);
     }
-    this.style.textContent = buildDocumentCss(tokens);
-    for (const [name, value] of Object.entries(themeVariables(tokens))) {
-      this.doc.documentElement.style.setProperty(name, value);
+    this.style.textContent = `${buildDocumentCss(tokens)}${this.paletteCss(SEMANTIC_ROOT)}\n${layered(this.editorCss())}\n${layered(this.stateCss())}`;
+    for (const style of this.shadowStyles.values()) {
+      style.textContent = buildShadowCss() + this.paletteCss(":host");
     }
   }
 
-  private restyleExistingElements(): void {
+  private restyleExistingElements(onlyTokenDependent = false): void {
     if (!this.state.tokens) {
       return;
     }
     for (const [element, inspection] of this.inspections) {
+      if (onlyTokenDependent && !inspection.tokenDependent) {
+        continue;
+      }
       if (!element.isConnected) {
-        this.cleanupElement(element, inspection);
+        this.cleanupElement(element);
         this.inspections.delete(element);
         continue;
       }
@@ -638,42 +1397,272 @@ export class ThemeEngine {
     if (!this.state.tokens) {
       return;
     }
-    let processed = 0;
+    const all: Element[] = [];
     const stack: Element[] = [this.doc.documentElement];
     while (stack.length > 0) {
       const element = stack.pop();
-      if (!element || element.hasAttribute(IGNORE_ATTRIBUTE)) {
+      if (!element || element.hasAttribute(IGNORE_ATTRIBUTE) || isSkippedElement(element)) {
         continue;
       }
-      if (processed < INITIAL_ELEMENT_BUDGET) {
-        const pass = stylePass(element, getComputedStyle(element));
-        if (pass === "light") {
-          this.queuedElements.add(element);
-        } else {
-          this.inspectAndStyle(element);
-        }
-        processed += 1;
-      } else if (this.queuedElements.size < MAX_TRACKED_ELEMENTS) {
-        // Bounded: on documents with hundreds of thousands of nodes the queue
-        // itself would otherwise pin every element in memory.
-        this.queuedElements.add(element);
-      }
+      all.push(element);
       if (element.shadowRoot) {
         this.attachShadowStyle(element.shadowRoot);
-        for (const shadowChild of element.shadowRoot.querySelectorAll("*")) {
-          this.queuedElements.add(shadowChild);
+        // Top-level shadow children only; nested content is reached by the
+        // walk itself, so no node is visited twice.
+        for (
+          let child = element.shadowRoot.lastElementChild;
+          child;
+          child = child.previousElementSibling
+        ) {
+          stack.push(child);
         }
       }
-      for (
-        let child = element.lastElementChild;
-        child;
-        child = child.previousElementSibling
-      ) {
+      for (let child = element.lastElementChild; child; child = child.previousElementSibling) {
         stack.push(child);
       }
     }
+    // The synchronous budget goes to what is in view; the rest is queued in
+    // document order.
+    let ordered = all;
+    if (all.length > INITIAL_ELEMENT_BUDGET) {
+      const near = this.viewportElements();
+      if (near) {
+        ordered = [
+          ...all.filter((element) => near.has(element)),
+          ...all.filter((element) => !near.has(element)),
+        ];
+      }
+    }
+    const initial = ordered.slice(0, INITIAL_ELEMENT_BUDGET);
+    for (let index = INITIAL_ELEMENT_BUDGET; index < ordered.length; index += 1) {
+      this.queuedElements.add(ordered[index]!);
+    }
+    this.noteMedia(this.doc.documentElement);
+    this.checkPendingMedia();
+    // One batched read/write for everything above the fold.
+    this.processElements(initial);
+    this.scheduleShadowSweep();
+    this.scheduleStateScan();
     if (this.queuedElements.size > 0) {
+      this.prioritiseViewport();
       this.scheduleIdleWork();
+    }
+  }
+
+  /**
+   * Moves queued elements inside (or near) the viewport to the front, so a
+   * long page restored at a scroll position is themed where the user is
+   * looking before the rest. Only coarse containers (two levels under body)
+   * are measured, so the cost does not grow with the element count.
+   */
+  /**
+   * Elements in or near the viewport, found top-down so that clipped content
+   * (a menu cut off by `overflow: hidden`, a collapsed list) does not count as
+   * visible. At most VIEWPORT_SCAN_LIMIT boxes are measured; the rest are
+   * simply not prioritised. Ancestors always precede descendants. Null when
+   * nothing is measurable.
+   */
+  private viewportElements(): Set<Element> | null {
+    const body = this.doc.body;
+    if (!body) {
+      return null;
+    }
+    const height = this.win.innerHeight || 800;
+    const near = new Set<Element>();
+    let measured = 0;
+    const visit = (element: Element, clipTop: number, clipBottom: number): void => {
+      if (measured >= VIEWPORT_SCAN_LIMIT || isSkippedElement(element)) {
+        return;
+      }
+      measured += 1;
+      const rect = element.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) {
+        return;
+      }
+      if (rect.bottom <= clipTop || rect.top >= clipBottom) {
+        return;
+      }
+      near.add(element);
+      if (element.shadowRoot) {
+        for (const child of element.shadowRoot.children) {
+          visit(child, clipTop, clipBottom);
+        }
+      }
+      if (element.childElementCount === 0) {
+        return;
+      }
+      let top = clipTop;
+      let bottom = clipBottom;
+      if (getComputedStyle(element).overflowY !== "visible") {
+        top = Math.max(top, rect.top);
+        bottom = Math.min(bottom, rect.bottom);
+      }
+      for (const child of element.children) {
+        visit(child, top, bottom);
+      }
+    };
+    for (const child of body.children) {
+      near.add(child);
+      visit(child, -height, height * 2);
+    }
+    return near.size > body.children.length ? near : null;
+  }
+
+  private prioritiseViewport(minimum = INITIAL_ELEMENT_BUDGET): void {
+    if (this.queuedElements.size < minimum) {
+      return;
+    }
+    const near = this.viewportElements();
+    if (!near) {
+      return;
+    }
+    const priority = new Set<Element>();
+    for (const element of this.queuedElements) {
+      if (near.has(element)) {
+        priority.add(element);
+      }
+    }
+    if (priority.size === 0 || priority.size === this.queuedElements.size) {
+      return;
+    }
+    const rest = [...this.queuedElements].filter((element) => !priority.has(element));
+    this.queuedElements.clear();
+    for (const element of priority) {
+      this.queuedElements.add(element);
+    }
+    for (const element of rest) {
+      this.queuedElements.add(element);
+    }
+  }
+
+  /** Analyses the drawings a batch touches, while layout is still clean. */
+  private layoutDrawings(batch: readonly Element[]): void {
+    const pending = new Set<Element>();
+    for (const element of batch) {
+      const svg = outermostSvg(element);
+      if (svg && !this.drawings.has(svg)) {
+        pending.add(svg);
+      }
+    }
+    for (const svg of pending) {
+      const layout = layoutLabels(svg);
+      if (!layout) {
+        continue;
+      }
+      this.drawings.set(svg, layout.under.size > 0);
+      for (const [label, shape] of layout.under) {
+        this.labelUnder.set(label, shape);
+        this.labelledShapes.add(shape);
+      }
+    }
+  }
+
+  /**
+   * How a shape's fill is treated: "surface" is darkened, "keep" stays as drawn
+   * (a dark node with light text), "paint" is contrast-mapped like text.
+   */
+  private fillRole(element: Element, fill: Rgba): "surface" | "keep" | "paint" {
+    const svg = outermostSvg(element);
+    if (
+      !svg ||
+      !this.drawings.get(svg) ||
+      !element.matches("rect, circle, ellipse, path, polygon")
+    ) {
+      return "paint";
+    }
+    const luminance = relativeLuminance(fill);
+    if (this.labelledShapes.has(element)) {
+      return luminance > LIGHT_SHAPE ? "surface" : "keep";
+    }
+    return luminance > BACKGROUND_SHAPE ? "surface" : "paint";
+  }
+
+  /** The surface a drawing's label sits on, from the shape under it. */
+  private shapeSurface(label: Element): SurfaceInfo | null {
+    const shape = this.labelUnder.get(label);
+    const inspection = shape ? this.inspections.get(shape) : undefined;
+    if (!shape || !inspection?.fill) {
+      return null;
+    }
+    if (this.fillRole(shape, inspection.fill) === "surface") {
+      const entry = this.palette.surface(inspection.fill, "fs");
+      return { ref: `e${entry.id}`, color: entry.color };
+    }
+    return { ref: fixedSurface(inspection.fill), color: inspection.fill };
+  }
+
+  /** New content in a drawing: analyse it again and restyle its parts. */
+  private redraw(added: Element): void {
+    const svg = outermostSvg(added);
+    if (svg && this.drawings.delete(svg)) {
+      for (const element of [svg, ...svg.querySelectorAll("*")]) {
+        this.queuedElements.add(element);
+      }
+    }
+  }
+
+  private noteMedia(scope: Element): void {
+    if (scope.matches(MEDIA_SELECTOR)) {
+      this.pendingMedia.add(scope);
+    }
+    for (const media of scope.querySelectorAll(MEDIA_SELECTOR)) {
+      this.pendingMedia.add(media);
+    }
+  }
+
+  /** Finds picture containers, and restyles what was already themed in them. */
+  private checkPendingMedia(): void {
+    const found: Element[] = [];
+    const ownBackground = (element: Element): boolean => {
+      const known = this.inspections.get(element);
+      return known
+        ? known.background !== null
+        : opaqueColor(getComputedStyle(element).backgroundColor) !== null;
+    };
+    for (const media of this.pendingMedia) {
+      const container = media.isConnected ? pictureContainer(media, ownBackground) : null;
+      if (container && !this.pictures.has(container)) {
+        this.pictures.add(container);
+        found.push(container);
+      }
+    }
+    this.pendingMedia.clear();
+    for (const container of found) {
+      for (const element of [container, ...container.querySelectorAll("*")]) {
+        const inspection = this.inspections.get(element);
+        if (inspection) {
+          this.styleInspectedElement(element, inspection);
+        }
+      }
+    }
+  }
+
+  private isRegionRoot(element: Element): boolean {
+    return (
+      this.pictures.has(element) ||
+      this.animated.has(element) ||
+      element.matches(VIEWER_SELECTOR) ||
+      this.inspections.get(element)?.samples.imageFill === true
+    );
+  }
+
+  private isInsideRegion(element: Element): boolean {
+    for (let node = parentElementOf(element); node; node = parentElementOf(node)) {
+      if (this.isRegionRoot(node)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private setMarks(element: Element, marks: string[]): void {
+    const value = marks.join(" ");
+    if (value) {
+      if (element.getAttribute(ELEMENT_ATTRIBUTE) !== value) {
+        element.setAttribute(ELEMENT_ATTRIBUTE, value);
+      }
+    } else if (element.hasAttribute(ELEMENT_ATTRIBUTE)) {
+      element.removeAttribute(ELEMENT_ATTRIBUTE);
     }
   }
 
@@ -682,14 +1671,17 @@ export class ThemeEngine {
     const stack: Element[] = [root];
     while (stack.length > 0) {
       const element = stack.pop();
-      if (!element || element.hasAttribute(IGNORE_ATTRIBUTE)) {
+      if (!element || element.hasAttribute(IGNORE_ATTRIBUTE) || isSkippedElement(element)) {
         continue;
       }
       elements.push(element);
       if (element.shadowRoot) {
         this.attachShadowStyle(element.shadowRoot);
-        const shadowRoot = element.shadowRoot;
-        for (const child of shadowRoot.querySelectorAll("*")) {
+        for (
+          let child = element.shadowRoot.lastElementChild;
+          child;
+          child = child.previousElementSibling
+        ) {
           stack.push(child);
         }
       }
@@ -700,67 +1692,357 @@ export class ThemeEngine {
     return elements;
   }
 
+  /**
+   * Inspects and styles a batch in three phases so layout is never forced
+   * between writes: (1) with Darkr's rules switched off, read every computed
+   * value the batch needs (this also keeps late elements from sampling
+   * Darkr's own colours); (2) the rules go back on; (3) compute and write,
+   * parents before children.
+   */
   private processElements(elements: Iterable<Element>): void {
+    if (!this.state.tokens) {
+      return;
+    }
+    const batch: Element[] = [];
     for (const element of elements) {
-      this.inspectAndStyle(element);
+      if (this.prepareElement(element)) {
+        batch.push(element);
+      }
+    }
+    if (batch.length === 0) {
+      this.sampleEditors();
+      return;
+    }
+
+    // Flagged elements (class swaps) need the page's own colours, so those
+    // batches read with Darkr's rules off. Every other batch reads with the
+    // rules on and corrects inherited values from the records instead: a
+    // document-wide switch costs two full style recalculations per batch.
+    const flagged = batch.filter((element) => this.resampleQueue.has(element));
+    // A few flagged elements are read with just their own marks lifted (no
+    // document-wide recalculation); a whole page worth falls back to the switch.
+    const stripMarks = flagged.length > 0 && flagged.length <= STRIP_LIMIT;
+    const needsCleanRead = flagged.length > 0 && !stripMarks;
+    // Parents first, for reading (a child looks up its parent's original
+    // colour) and for writing (a child resolves its surface from the parent).
+    const ordered = batch
+      .map((element) => ({ element, depth: nodeDepth(element) }))
+      .sort((left, right) => left.depth - right.depth);
+    const contaminated =
+      !needsCleanRead && this.doc.documentElement.getAttribute(ROOT_ATTRIBUTE) === SEMANTIC_VALUE;
+    this.layoutDrawings(batch);
+    const read = () => {
+      const fresh = new Map<Element, InspectedElement>();
+      const resampled = new Map<Element, InspectedElement>();
+      // Records made earlier in this batch, which children inherit from.
+      const batchRecords = new Map<Element, InspectedElement>();
+      for (const { element } of ordered) {
+        const wasFlagged = this.resampleQueue.delete(element);
+        const known = this.inspections.has(element);
+        if (!known || wasFlagged) {
+          const inspection = this.buildInspection(
+            element,
+            getComputedStyle(element),
+            contaminated,
+            batchRecords,
+          );
+          batchRecords.set(element, inspection);
+          (known ? resampled : fresh).set(element, inspection);
+        }
+      }
+      return { fresh, resampled };
+    };
+    const reads = needsCleanRead
+      ? this.readAuthorStyles(read)
+      : stripMarks
+        ? this.readWithoutMarks(flagged, read)
+        : read();
+
+    for (const [element, next] of reads.resampled) {
+      const previous = this.inspections.get(element);
+      if (
+        previous &&
+        (!samplesEqual(previous.samples, next.samples) ||
+          previous.hasDirectText !== next.hasDirectText)
+      ) {
+        next.surface = previous.surface;
+        this.inspections.set(element, next);
+      }
+    }
+    for (const [element, inspection] of reads.fresh) {
+      this.inspections.set(element, inspection);
+    }
+
+    for (const { element } of ordered) {
+      const inspection = this.inspections.get(element);
+      if (inspection) {
+        this.styleInspectedElement(element, inspection);
+        if (element.shadowRoot) {
+          this.attachShadowStyle(element.shadowRoot);
+        }
+        if (element.matches(EDITABLE_SELECTOR)) {
+          this.dirtyEditors.add(element);
+        }
+      }
+    }
+    this.sampleEditors();
+  }
+
+  private sampleEditors(): void {
+    if (this.dirtyEditors.size === 0) {
+      return;
+    }
+    const roots = [...this.dirtyEditors].filter((root) => root.isConnected);
+    this.dirtyEditors.clear();
+    // Only look-alikes not seen before cost a style read.
+    const unseen: { element: Element; root: Element; selector: string }[] = [];
+    for (const root of roots) {
+      const elements = root.querySelectorAll("*");
+      const count = Math.min(elements.length, MAX_EDITOR_ELEMENTS);
+      for (let index = 0; index < count; index += 1) {
+        const element = elements[index]!;
+        const selector = editorSelector(element, root);
+        if (!this.editorRules.has(selector)) {
+          this.editorRules.set(selector, null);
+          unseen.push({ element, root, selector });
+        }
+      }
+    }
+    if (unseen.length === 0) {
+      return;
+    }
+    const added = this.readAuthorStyles(() =>
+      unseen.map(({ element, root, selector }) => ({
+        selector,
+        rule: this.readEditorRule(element, root),
+      })),
+    );
+    for (const { selector, rule } of added) {
+      if (rule) {
+        this.editorRules.set(selector, rule);
+        if (this.style) {
+          this.insertRule(this.style, layered(this.editorRuleCss(selector, rule)));
+        }
+      }
     }
   }
 
+  /** Call with Darkr's rules off. */
+  private readEditorRule(element: Element, root: Element): EditorRule | null {
+    if (element.hasAttribute(IGNORE_ATTRIBUTE) || isSkippedElement(element)) {
+      return null;
+    }
+    const style = getComputedStyle(element);
+    const own = opaqueColor(style.backgroundColor);
+    const background = own ? this.palette.quiet("s", own) : null;
+    // The surface under the text: this element's, an ancestor's inside the
+    // editor, or the editor's own.
+    let surface: SurfaceRef = background ? `e${background.id}` : PAGE_SURFACE;
+    if (!background) {
+      let found: Rgba | null = null;
+      for (let node = element.parentElement; node && node !== root; node = node.parentElement) {
+        found = opaqueColor(getComputedStyle(node).backgroundColor);
+        if (found) {
+          break;
+        }
+      }
+      surface = found
+        ? `e${this.palette.quiet("s", found).id}`
+        : (this.inspections.get(root)?.surface ?? this.resolveParentSurface(root)).ref;
+    }
+    const color = parseColorOrNull(style.color);
+    const inherited = element.parentElement ? getComputedStyle(element.parentElement).color : "";
+    let text: EditorRule["text"] = null;
+    if (color && (background || style.color !== inherited)) {
+      if (!isPainted(color)) {
+        text = "transparent";
+      } else if (UA_LINK_COLORS.has(rgbKey(color)) && element.matches("a[href]")) {
+        text = "link";
+      } else {
+        text = this.palette.quiet("t", color, surface);
+      }
+    }
+    const borderColor = hasBorderStyle(style.borderTopStyle)
+      ? inspectableColor(style.borderTopColor)
+      : null;
+    const border = borderColor ? this.palette.quiet("ba", borderColor, surface) : null;
+    return text || background || border ? { text, background, border } : null;
+  }
+
+  private editorRuleCss(selector: string, rule: EditorRule): string {
+    const body: string[] = [];
+    if (rule.background) {
+      body.push(`background-color: ${rule.background.value} !important;`);
+    }
+    if (rule.text) {
+      const value =
+        rule.text === "link"
+          ? "var(--darkr-link)"
+          : rule.text === "transparent"
+            ? "transparent"
+            : rule.text.value;
+      body.push(`color: ${value} !important;`);
+    }
+    if (rule.border) {
+      body.push(`border-color: ${rule.border.value} !important;`);
+    }
+    // One prefix for contenteditable regions, one for designMode documents.
+    const prefixes = [
+      `${SEMANTIC_ROOT} :is(${EDITABLE_SELECTOR})`,
+      `${SEMANTIC_ROOT}[${DESIGN_MODE_ATTRIBUTE}] body`,
+    ];
+    const selectors = prefixes.map((prefix) => `${prefix} ${selector}`).join(", ");
+    return `@media screen { ${selectors} { ${body.join(" ")} } }`;
+  }
+
+  private editorCss(): string {
+    const out: string[] = [];
+    for (const [selector, rule] of this.editorRules) {
+      if (rule) {
+        out.push(this.editorRuleCss(selector, rule));
+      }
+    }
+    return out.join("\n");
+  }
+
+  /** Single-element convenience for mutation handlers. */
   private inspectAndStyle(element: Element): void {
+    this.processElements([element]);
+  }
+
+  /** Filters elements the engine never touches; cleans up newly editable ones. */
+  private prepareElement(element: Element): boolean {
     if (
       !element.isConnected ||
       element.hasAttribute(IGNORE_ATTRIBUTE) ||
       element.tagName === "HTML" ||
       element.tagName === "BODY"
     ) {
-      return;
+      return false;
     }
-
-    let inspection = this.inspections.get(element);
-    if (!inspection) {
-      if (SKIP_SUBTREES.has(element.tagName)) {
-        return;
+    if (isInsideEditable(element)) {
+      if (this.inspections.has(element)) {
+        this.cleanupElement(element);
+        this.inspections.delete(element);
       }
-      if (this.inspections.size >= MAX_TRACKED_ELEMENTS) {
-        // Long-lived single-page apps churn through nodes; reclaim detached
-        // ones before giving up on new elements. Checked before reading
-        // styles so a huge page does not pay for work it will discard.
-        this.pruneDetached();
-        if (this.inspections.size >= MAX_TRACKED_ELEMENTS) {
-          return;
-        }
+      const root = editableRoot(element);
+      if (root) {
+        this.dirtyEditors.add(root);
       }
-      const style = getComputedStyle(element);
-      if (!isVisible(style)) {
-        return;
-      }
-      inspection = this.buildInspection(element, style);
-      this.inspections.set(element, inspection);
+      return false;
     }
-
-    this.styleInspectedElement(element, inspection);
-    if (element.shadowRoot) {
-      this.attachShadowStyle(element.shadowRoot);
-    }
+    return this.inspections.has(element) || !isSkippedElement(element);
   }
 
+  /**
+   * ::before / ::after that generate content (custom checkboxes, dividers,
+   * overlays) are styled separately from their element. Only pseudo-elements
+   * that actually have content are sampled, and a text colour only when it
+   * differs from the element's own (otherwise it inherits the themed colour).
+   */
+  private readPseudo(element: Element, style: CSSStyleDeclaration): InspectedElement["pseudo"] {
+    if (!SAMPLE_PSEUDO) {
+      return { before: null, after: null };
+    }
+    const read = (which: "::before" | "::after"): PseudoSample | null => {
+      const pseudo = getComputedStyle(element, which);
+      if (pseudo.content === "none" || pseudo.content === "normal" || pseudo.display === "none") {
+        return null;
+      }
+      const masked = isIconMask(pseudo);
+      const background = masked ? null : opaqueColor(pseudo.backgroundColor);
+      const mask = masked ? inspectableColor(pseudo.backgroundColor) : null;
+      const text = pseudo.color !== style.color ? inspectableColor(pseudo.color) : null;
+      const border =
+        hasBorderStyle(pseudo.borderTopStyle) && pseudo.borderTopWidth !== "0px"
+          ? inspectableColor(pseudo.borderTopColor)
+          : null;
+      return background || mask || text || border ? { background, mask, text, border } : null;
+    };
+    return { before: read("::before"), after: read("::after") };
+  }
+
+  /**
+   * `contaminated` is true when Darkr's rules are active during the read.
+   * Inherited properties (colour, SVG paint) of an element that merely
+   * inherits then show Darkr's mapped value, so they are replaced by the
+   * author's original taken from the parent's record. Properties an element
+   * declares itself are unaffected.
+   */
   private buildInspection(
     element: Element,
     style: CSSStyleDeclaration,
+    contaminated = false,
+    pending: ReadonlyMap<Element, InspectedElement> = new Map(),
   ): InspectedElement {
-    const textControl = element.matches(TEXT_CONTROL_SELECTOR);
-    const tokens = this.state.tokens;
+    const textControl = element.matches(NON_TEXT_CONTROL_SELECTOR);
+    // Inline `!important` cannot be outranked; what it paints stays as authored.
+    const inline = (element as HTMLElement).style;
+    const importantInline = (property: string): boolean =>
+      Boolean(inline?.getPropertyValue(property)) &&
+      inline.getPropertyPriority(property) === "important";
+    const keepBackground = importantInline("background-color") || importantInline("background");
+    const isSvg = element instanceof SVGElement;
     const samples = sampleStyle(style);
+    const pseudo = this.readPseudo(element, style);
+    samples.pseudo = JSON.stringify(pseudo);
+    const parent = contaminated ? parentElementOf(element) : null;
+    const parentStyle = parent ? getComputedStyle(parent) : null;
+    /** The author's value for an inherited property, or the sampled one. */
+    const original = (
+      key: "text" | "fill" | "stroke",
+      own: string,
+      inherited: string | undefined,
+    ): Rgba | null => {
+      if (parent && inherited === own) {
+        const value = this.authorInherited(parent, key, pending);
+        if (value !== undefined) {
+          return value;
+        }
+      }
+      return inspectableColor(own);
+    };
+    const text =
+      textControl || importantInline("color")
+        ? null
+        : original("text", samples.text, parentStyle?.color);
+    // currentColor paints follow the text colour; freezing them to today's
+    // value would stop them following :hover and :focus.
+    const followsColor =
+      isSvg &&
+      (this.paintIsCurrentColor(element, "fill") || this.paintIsCurrentColor(element, "stroke"));
+    const fill =
+      isSvg && !this.paintIsCurrentColor(element, "fill")
+        ? original("fill", style.fill, parentStyle?.fill)
+        : null;
+    const stroke =
+      isSvg && !this.paintIsCurrentColor(element, "stroke")
+        ? original("stroke", style.stroke, parentStyle?.stroke)
+        : null;
+    const blended = isBlended(samples);
     return {
       background:
-        opaqueColor(samples.background) ??
-        (tokens ? tokenColorFromVariable(samples.background, tokens) : null),
-      text: textControl ? null : inspectableColor(samples.text, tokens),
-      border: inspectableColor(samples.border, tokens),
+        samples.iconMask || blended || keepBackground ? null : opaqueColor(samples.background),
+      blended,
+      mask: samples.iconMask ? inspectableColor(samples.background) : null,
+      text,
+      followsColor,
+      fill,
+      stroke,
+      borders: BORDER_SIDES.map((side) =>
+        hasBorderStyle(style[`border${side.property}Style`])
+          ? inspectableColor(style[`border${side.property}Color`])
+          : null,
+      ) as InspectedElement["borders"],
       hasDirectText: !textControl && hasDirectText(element),
-      mappedSurface: null,
+      pseudo,
+      surface: null,
+      backdrop: samples.iconMask
+        ? null
+        : keepBackground
+          ? keptBackdrop(samples)
+          : readBackdrop(samples),
       hostStyleSignature: inlineStyleSignature(element),
-      pass: stylePass(element, style),
       samples,
     };
   }
@@ -769,170 +2051,425 @@ export class ThemeEngine {
    * Runs `read` with Darkr's semantic rules switched off so computed styles
    * are the page's own. The switch is synchronous, so nothing paints between.
    */
+  /** The author's value of an inherited property for `node`'s subtree. */
+  private authorInherited(
+    parent: Element,
+    key: "text" | "fill" | "stroke",
+    pending: ReadonlyMap<Element, InspectedElement>,
+  ): Rgba | null | undefined {
+    if (parent === this.doc.body || parent === this.doc.documentElement) {
+      return this.getBodyAuthor()[key];
+    }
+    // Only the immediate parent: skipping past an unknown one could pick up
+    // the wrong ancestor's colour.
+    return (pending.get(parent) ?? this.inspections.get(parent))?.[key];
+  }
+
+  private getBodyAuthor(): NonNullable<ThemeEngine["bodyAuthor"]> {
+    if (!this.bodyAuthor) {
+      this.bodyAuthor = this.readAuthorStyles(() => {
+        const body = this.doc.body ?? this.doc.documentElement;
+        const style = getComputedStyle(body);
+        const rootStyle = getComputedStyle(this.doc.documentElement);
+        const background =
+          opaqueColor(style.backgroundColor) ?? opaqueColor(rootStyle.backgroundColor);
+        return {
+          text: inspectableColor(style.color),
+          fill: inspectableColor(style.fill),
+          stroke: inspectableColor(style.stroke),
+          image: isImageFill(style) || isImageFill(rootStyle),
+          surface: background ?? { r: 255, g: 255, b: 255 },
+        };
+      });
+    }
+    return this.bodyAuthor;
+  }
+
+  private setShadowSheetsDisabled(disabled: boolean): void {
+    for (const style of this.shadowStyles.values()) {
+      if (style.sheet) {
+        style.sheet.disabled = disabled;
+      }
+    }
+  }
+
   private readAuthorStyles<T>(read: () => T): T {
     const root = this.doc.documentElement;
-    const wasSemantic = root.classList.contains(SEMANTIC_CLASS);
+    const wasSemantic = root.getAttribute(ROOT_ATTRIBUTE) === SEMANTIC_VALUE;
     if (wasSemantic) {
-      root.classList.remove(SEMANTIC_CLASS);
+      root.removeAttribute(ROOT_ATTRIBUTE);
+      // Shadow rules cannot see the root attribute, so switch their sheets off.
+      this.setShadowSheetsDisabled(true);
     }
     try {
       return read();
     } finally {
       if (wasSemantic) {
-        root.classList.add(SEMANTIC_CLASS);
+        this.setShadowSheetsDisabled(false);
+        root.setAttribute(ROOT_ATTRIBUTE, SEMANTIC_VALUE);
       }
-    }
-  }
-
-  /** Re-reads flagged elements after the page swapped classes under them. */
-  private resampleFlagged(elements: readonly Element[]): void {
-    const flagged = elements.filter((element) => this.resampleQueue.delete(element));
-    if (flagged.length === 0 || !this.state.tokens) {
-      return;
-    }
-    const fresh = this.readAuthorStyles(() =>
-      flagged.map((element) => {
-        if (!element.isConnected || !this.inspections.has(element)) {
-          return null;
-        }
-        const style = getComputedStyle(element);
-        return [element, isVisible(style) ? this.buildInspection(element, style) : null] as const;
-      }),
-    );
-    for (const entry of fresh) {
-      if (!entry) {
-        continue;
-      }
-      const [element, next] = entry;
-      const previous = this.inspections.get(element);
-      if (!previous) {
-        continue;
-      }
-      if (!next) {
-        this.cleanupElement(element, previous);
-        this.inspections.delete(element);
-        continue;
-      }
-      if (
-        samplesEqual(previous.samples, next.samples) &&
-        previous.hasDirectText === next.hasDirectText
-      ) {
-        continue;
-      }
-      next.mappedSurface = previous.mappedSurface;
-      this.inspections.set(element, next);
     }
   }
 
   /**
-   * Flags a container and its inspected descendants for re-sampling after a
-   * class change. Large subtrees are only re-walked when the container's own
-   * colors changed.
+   * Runs `read` with the marks of `elements` lifted, so their own colours are
+   * the page's. Only those elements are restyled for the read.
    */
-  private markForResample(container: Element): void {
-    const inspected = [container, ...container.querySelectorAll("*")].filter(
-      (element) => this.inspections.has(element),
-    );
-    if (inspected.length > LARGE_SUBTREE) {
-      const signature = this.readAuthorStyles(() => {
-        const style = getComputedStyle(container);
-        return `${style.backgroundColor}|${style.color}`;
-      });
-      const previous = this.containerSignatures.get(container);
-      this.containerSignatures.set(container, signature);
-      if (previous === signature) {
-        return;
-      }
+  private readWithoutMarks<T>(elements: readonly Element[], read: () => T): T {
+    const saved = elements.map((element) => [element, element.getAttribute(ELEMENT_ATTRIBUTE)]);
+    for (const [element] of saved) {
+      (element as Element).removeAttribute(ELEMENT_ATTRIBUTE);
     }
-    for (const element of inspected) {
-      this.resampleQueue.add(element);
-      this.queuedElements.add(element);
+    try {
+      return read();
+    } finally {
+      for (const [element, value] of saved) {
+        if (value !== null) {
+          (element as Element).setAttribute(ELEMENT_ATTRIBUTE, value as string);
+        }
+      }
     }
   }
 
-  private styleInspectedElement(
-    element: Element,
-    inspection: InspectedElement,
-  ): void {
+  /** Flags a container and its inspected descendants for re-sampling. */
+  private markForResample(container: Element): void {
+    for (const element of [container, ...container.querySelectorAll("*")]) {
+      if (this.inspections.has(element)) {
+        this.resampleQueue.add(element);
+        this.queuedElements.add(element);
+      }
+    }
+  }
+
+  /**
+   * Class and ARIA toggles are handled once per frame. A toggle that leaves the
+   * target's own colours alone does not re-read a large subtree (scroll locks,
+   * "in view" classes, expanded states); one that changes them does.
+   */
+  private processToggles(): void {
+    const targets = [...this.toggled];
+    this.toggled.clear();
+    for (const target of targets) {
+      if (!target.isConnected) {
+        continue;
+      }
+      const inspection = this.inspections.get(target);
+      if (!inspection) {
+        this.queueSubtree(target, true);
+        this.markForResample(target);
+        continue;
+      }
+      const changed = this.ownColoursChanged(target, inspection);
+      const small = target.getElementsByTagName("*").length <= LARGE_SUBTREE;
+      if (changed || small) {
+        this.queueSubtree(target, true);
+        this.markForResample(target);
+        if (changed) {
+          this.resampleQueue.add(target);
+        }
+      }
+    }
+  }
+
+  /** Whether the specified (not computed) fill / stroke of `element` is currentColor. */
+  private paintIsCurrentColor(element: Element, property: "fill" | "stroke"): boolean {
+    const selector = this.currentColorSelectors[property];
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const inline = (node as SVGElement).style?.getPropertyValue(property).trim();
+      let value = inline || "";
+      if (!value && selector) {
+        try {
+          if (node.matches(selector)) {
+            return true;
+          }
+        } catch {
+          // An unparseable selector from a page sheet.
+        }
+      }
+      value = value || node.getAttribute(property)?.trim() || "";
+      if (value && value !== "inherit") {
+        return CURRENT_COLOR_VALUE.test(value);
+      }
+      if (node.localName === "svg" && !(node as SVGElement).ownerSVGElement) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /** The nearest ancestor that declares the colour an icon in `element` follows. */
+  private colourHost(element: Element, inspection: InspectedElement): Element | null {
+    if (!inspection.text) {
+      return null;
+    }
+    const own = rgbToCss(inspection.text);
+    let host: Element = element;
+    for (
+      let parent = parentElementOf(element);
+      parent && parent !== this.doc.body && parent !== this.doc.documentElement;
+      parent = parentElementOf(parent)
+    ) {
+      const text = this.inspections.get(parent)?.text;
+      if (!text || rgbToCss(text) !== own) {
+        break;
+      }
+      host = parent;
+    }
+    const bodyText = this.getBodyAuthor().text;
+    return bodyText && rgbToCss(bodyText) === own && host !== element ? null : host;
+  }
+
+  /**
+   * Counts an inline colour change. An element that keeps changing colour (a
+   * hue cycle, a fade) is left as authored: every frame's colour would
+   * otherwise become a palette entry and a style rule.
+   */
+  private becameAnimated(element: Element): boolean {
+    const now = Date.now();
+    const seen = this.styleChurn.get(element);
+    if (!seen || now - seen.start > 1000) {
+      this.styleChurn.set(element, { start: now, count: 1 });
+      return false;
+    }
+    seen.count += 1;
+    if (seen.count > ANIMATED_CHANGES) {
+      this.animated.add(element);
+      return true;
+    }
+    return false;
+  }
+
+  private ownColoursChanged(element: Element, previous: InspectedElement): boolean {
+    const next = this.readWithoutMarks([element], () =>
+      this.buildInspection(
+        element,
+        getComputedStyle(element),
+        this.doc.documentElement.getAttribute(ROOT_ATTRIBUTE) === SEMANTIC_VALUE,
+        new Map(),
+      ),
+    );
+    return colourSignature(next) !== colourSignature(previous);
+  }
+
+  /**
+   * The mapped surface behind an element, taken from the engine's own records
+   * (nearest ancestor with a `mappedSurface`, crossing shadow boundaries).
+   * Never from live computed style: while the first pass runs the stylesheet
+   * is not installed yet, so computed ancestors still show the author's light
+   * colours.
+   */
+  private resolveParentSurface(element: Element): SurfaceInfo {
+    const own = this.shapeSurface(element);
+    if (own) {
+      return own;
+    }
+    let node: Node | null = element.parentNode;
+    while (node) {
+      if (node.nodeType === Node.DOCUMENT_FRAGMENT_NODE && (node as ShadowRoot).host) {
+        node = (node as ShadowRoot).host;
+      }
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const surface =
+          this.shapeSurface(node as Element) ?? this.inspections.get(node as Element)?.surface;
+        if (surface) {
+          return surface;
+        }
+      } else {
+        break;
+      }
+      node = node.parentNode;
+    }
+    if (this.getBodyAuthor().image) {
+      const color = this.getBodyAuthor().surface;
+      return { ref: fixedSurface(color), color };
+    }
+    return { ref: PAGE_SURFACE, color: this.palette.surfaceColor(PAGE_SURFACE) };
+  }
+
+  private styleInspectedElement(element: Element, inspection: InspectedElement): void {
     const tokens = this.state.tokens;
     if (!tokens || !element.isConnected) {
       return;
     }
 
-    let surface = tokens.background;
-    const parentSurface = element.parentElement?.closest(
-      `[${SURFACE_ATTRIBUTE}]`,
-    );
-    if (parentSurface) {
-      const resolvedParent = parseColorOrNull(
-        getComputedStyle(parentSurface).backgroundColor,
-      );
-      if (resolvedParent) {
-        surface = resolvedParent;
-      }
+    if (isInsideEditable(element)) {
+      this.cleanupElement(element);
+      this.inspections.delete(element);
+      return;
     }
-    const hostStyleChanged =
-      inlineStyleSignature(element) !== inspection.hostStyleSignature;
-    if (hostStyleChanged) {
-      this.cleanupElement(element, inspection);
+    if (inlineStyleSignature(element) !== inspection.hostStyleSignature) {
+      this.becameAnimated(element);
+      this.cleanupElement(element);
       this.inspections.delete(element);
       this.inspectAndStyle(element);
       return;
     }
-    if (inspection.background) {
-      const mapped = mapSurfaceColor(inspection.background, tokens);
-      element.setAttribute(SURFACE_ATTRIBUTE, "");
-      (element as HTMLElement).style.setProperty(
-        ELEMENT_SURFACE_VARIABLE,
-        mapped,
-      );
-      surface = parseColorOrNull(mapped) ?? tokens.background;
-      inspection.mappedSurface = surface;
-    } else if (inspection.mappedSurface) {
-      element.removeAttribute(SURFACE_ATTRIBUTE);
-      (element as HTMLElement).style.removeProperty(ELEMENT_SURFACE_VARIABLE);
-      inspection.mappedSurface = null;
+    const palette = this.palette;
+    if (this.isInsideRegion(element)) {
+      inspection.surface = null;
+      this.setMarks(element, []);
+      return;
     }
-
-    if (
-      inspection.text &&
-      inspection.hasDirectText &&
-      !isProtectedEditor(element)
-    ) {
-      if (!element.matches(SKIP_TEXT_INSIDE)) {
-        element.setAttribute(TEXT_ATTRIBUTE, "");
-        (element as HTMLElement).style.setProperty(
-          ELEMENT_TEXT_VARIABLE,
-          mapTextColor(inspection.text, surface, tokens),
-        );
-      } else {
-        element.removeAttribute(TEXT_ATTRIBUTE);
-        (element as HTMLElement).style.removeProperty(ELEMENT_TEXT_VARIABLE);
+    if (this.isRegionRoot(element)) {
+      inspection.surface = null;
+      const marks = [UNMAPPED_TOKEN];
+      if (inspection.text) {
+        marks.push(palette.authored(inspection.text).token);
       }
-    } else if (element.hasAttribute(TEXT_ATTRIBUTE)) {
-      element.removeAttribute(TEXT_ATTRIBUTE);
-      (element as HTMLElement).style.removeProperty(ELEMENT_TEXT_VARIABLE);
+      this.setMarks(element, marks);
+      return;
+    }
+    const parentSurface = this.resolveParentSurface(element);
+    const marks: string[] = [];
+    let surface = parentSurface;
+
+    if (inspection.background) {
+      const entry = palette.surface(inspection.background);
+      marks.push(entry.token);
+      surface = { ref: `e${entry.id}`, color: entry.color };
+      inspection.surface = surface;
+    } else if (inspection.backdrop) {
+      // Unmapped gradient/translucent backgrounds stay as authored, so what
+      // sits on them is judged against the colour actually painted.
+      const backdrop = inspection.backdrop;
+      const color =
+        backdrop.kind === "gradient"
+          ? backdrop.color
+          : mixRgb(parentSurface.color, backdrop.color, backdrop.alpha);
+      surface = { ref: fixedSurface(color), color };
+      inspection.surface = surface;
+    } else {
+      inspection.surface = null;
     }
 
-    const borderStyle = getComputedStyle(element).borderTopStyle;
+    let mappedText: Rgb | null = null;
+    // An editable root carries the text colour its content inherits, whether or
+    // not it has text of its own yet.
+    if (inspection.followsColor) {
+      const host = this.colourHost(element, inspection);
+      if (host && !this.iconHosts.has(host)) {
+        this.iconHosts.add(host);
+        const hostInspection = this.inspections.get(host);
+        if (hostInspection && host !== element) {
+          this.styleInspectedElement(host, hostInspection);
+        }
+      }
+    }
+    const bearsText =
+      inspection.hasDirectText || this.iconHosts.has(element) || element.matches(EDITABLE_SELECTOR);
+    if (inspection.text && bearsText && !isProtectedEditor(element)) {
+      if (!element.matches(SKIP_TEXT_INSIDE)) {
+        const key = rgbKey(inspection.text);
+        const isUaLink = UA_LINK_COLORS.has(key) || UA_VISITED_COLORS.has(key);
+        if (isUaLink && element.matches("a:any-link, a[href]")) {
+          // Unstyled link: the stylesheet applies the link/visited colours.
+          marks.push(LINK_TOKEN);
+        } else {
+          const entry = isUaLink
+            ? palette.linkColor(UA_VISITED_COLORS.has(key))
+            : palette.paint("t", inspection.text, surface.ref);
+          marks.push(entry.token);
+          mappedText = entry.color;
+        }
+      }
+    }
+
+    if (inspection.mask) {
+      marks.push(palette.paint("m", inspection.mask, parentSurface.ref).token);
+    }
+
+    inspection.tokenDependent =
+      surface.ref.startsWith("c") ||
+      (inspection.samples.textShadow !== "" && inspection.samples.textShadow !== "none");
+    if (this.dropsLightShadow(inspection, mappedText, tokens)) {
+      marks.push(NO_SHADOW_TOKEN);
+    }
+    this.borderMarks(inspection, surface.ref, marks);
+    this.pseudoMarks(inspection.pseudo.before, "q", surface.ref, marks);
+    this.pseudoMarks(inspection.pseudo.after, "r", surface.ref, marks);
+    if (inspection.fill) {
+      const role = this.fillRole(element, inspection.fill);
+      if (role === "surface") {
+        marks.push(palette.surface(inspection.fill, "fs").token);
+      } else if (role === "paint") {
+        marks.push(palette.paint("f", inspection.fill, surface.ref).token);
+      }
+    }
+    if (inspection.stroke) {
+      marks.push(palette.paint("k", inspection.stroke, surface.ref).token);
+    }
+
+    this.setMarks(element, marks);
+  }
+
+  /**
+   * Light halos (`text-shadow: 0 1px 0 #fff`) designed for dark text turn into
+   * a glow once the text is light, so they are dropped on dark schemes.
+   */
+  private dropsLightShadow(
+    inspection: InspectedElement,
+    mappedText: Rgb | null,
+    tokens: ThemeTokens,
+  ): boolean {
+    const shadow = inspection.samples.textShadow;
+    if (tokens.scheme !== "dark" || !mappedText || !shadow || shadow === "none") {
+      return false;
+    }
+    const textLuminance = relativeLuminance(mappedText);
+    return (shadow.match(/rgba?\([^)]*\)/g) ?? []).some((value) => {
+      const color = parseColorOrNull(value);
+      return color !== null && isPainted(color) && relativeLuminance(color) > textLuminance;
+    });
+  }
+
+  private pseudoMarks(
+    sample: PseudoSample | null,
+    prefix: "q" | "r",
+    surface: SurfaceRef,
+    marks: string[],
+  ): void {
+    if (!sample) {
+      return;
+    }
+    let own = surface;
+    if (sample.mask) {
+      marks.push(this.palette.paint(`${prefix}m` as "qm" | "rm", sample.mask, surface).token);
+    }
+    if (sample.background) {
+      const entry = this.palette.surface(sample.background, `${prefix}s` as "qs" | "rs");
+      marks.push(entry.token);
+      own = `e${entry.id}`;
+    }
+    if (sample.text) {
+      marks.push(this.palette.paint(`${prefix}t` as "qt" | "rt", sample.text, own).token);
+    }
+    if (sample.border) {
+      marks.push(this.palette.paint(`${prefix}b` as "qb" | "rb", sample.border, own).token);
+    }
+  }
+
+  /** Border tokens: one for all four sides when they share a colour, else one per painted side. */
+  private borderMarks(inspection: InspectedElement, surface: SurfaceRef, marks: string[]): void {
+    const painted = inspection.borders;
+    const count = painted.filter((color) => color !== null).length;
+    if (count === 0) {
+      return;
+    }
+    const first = painted[0];
     if (
-      inspection.border &&
-      !hostStyleChanged &&
-      borderStyle !== "none" &&
-      borderStyle !== "hidden"
+      count === 4 &&
+      first &&
+      painted.every((color) => color !== null && rgbToCss(color) === rgbToCss(first))
     ) {
-      element.setAttribute(BORDER_ATTRIBUTE, "");
-      (element as HTMLElement).style.setProperty(
-        ELEMENT_BORDER_VARIABLE,
-        mapBorderColor(inspection.border, surface, tokens),
-      );
-    } else if (element.hasAttribute(BORDER_ATTRIBUTE)) {
-      element.removeAttribute(BORDER_ATTRIBUTE);
-      (element as HTMLElement).style.removeProperty(ELEMENT_BORDER_VARIABLE);
+      marks.push(this.palette.paint("ba", first, surface).token);
+      return;
     }
-    if (hostStyleChanged) {
-      inspection.hostStyleSignature = inlineStyleSignature(element);
-    }
+    BORDER_SIDES.forEach((side, index) => {
+      const color = painted[index];
+      if (color) {
+        marks.push(this.palette.paint(side.role, color, surface).token);
+      }
+    });
   }
 
   private attachShadowStyle(root: ShadowRoot): void {
@@ -942,7 +2479,7 @@ export class ThemeEngine {
     const style = this.doc.createElement("style");
     style.setAttribute(IGNORE_ATTRIBUTE, "");
     style.setAttribute("data-darkr-shadow-style", "");
-    style.textContent = buildShadowCss();
+    style.textContent = buildShadowCss() + this.paletteCss(":host");
     root.append(style);
     root.host.setAttribute("data-darkr-shadow", "");
     this.shadowStyles.set(root, style);
@@ -960,7 +2497,7 @@ export class ThemeEngine {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["class", "hidden", "open", "style"],
+      attributeFilter: OBSERVED_ATTRIBUTES,
     });
     this.shadowObservers.set(root, observer);
   }
@@ -988,7 +2525,7 @@ export class ThemeEngine {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["class", "hidden", "open", "style"],
+      attributeFilter: OBSERVED_ATTRIBUTES,
     });
   }
 
@@ -997,23 +2534,24 @@ export class ThemeEngine {
       if (record.target === this.style) {
         continue;
       }
-      if (
-        record.type === "attributes" &&
-        record.attributeName === "style"
-      ) {
+      if (record.type === "attributes" && record.attributeName === "style") {
         const target = record.target as Element;
+        if (this.animated.has(target)) {
+          continue;
+        }
         const inspection = this.inspections.get(target);
         if (inspection) {
           const signature = inlineStyleSignature(target);
           if (signature !== inspection.hostStyleSignature) {
-            this.cleanupElement(target, inspection);
+            // Re-sample in place, synchronously: the observer callback runs
+            // before the next paint, so the element never shows the author's
+            // colours in between.
+            this.becameAnimated(target);
+            this.cleanupElement(target);
             this.inspections.delete(target);
-            this.queuedElements.add(target);
+            this.inspectAndStyle(target);
           }
-        } else if (
-          target.isConnected &&
-          !target.hasAttribute(IGNORE_ATTRIBUTE)
-        ) {
+        } else if (target.isConnected && !target.hasAttribute(IGNORE_ATTRIBUTE)) {
           // Never inspected, typically because it was hidden during the scan
           // and a script just revealed it through an inline style.
           this.queuedElements.add(target);
@@ -1022,15 +2560,22 @@ export class ThemeEngine {
       }
       if (record.type === "attributes") {
         const target = record.target;
-        if (
-          target.nodeType === Node.ELEMENT_NODE &&
-          target !== this.doc.documentElement
-        ) {
-          // A class/hidden/open toggle on a large container (scroll locks,
-          // theme classes) must not re-walk everything already inspected.
-          this.queueSubtree(target as Element, true);
-          if (record.attributeName === "class") {
-            this.markForResample(target as Element);
+        if (target === this.doc.body) {
+          this.bodyAuthor = null;
+        }
+        if (target === this.doc.body || target === this.doc.documentElement) {
+          // Changes to the page's own colours at the root are detected, debounced,
+          // by the root observer; they must not re-walk the whole document here.
+          continue;
+        }
+        if (target.nodeType === Node.ELEMENT_NODE) {
+          if (record.attributeName && RESAMPLE_ATTRIBUTES.has(record.attributeName)) {
+            this.toggled.add(target as Element);
+          } else {
+            this.queueSubtree(
+              target as Element,
+              record.attributeName !== "contenteditable" && record.attributeName !== "role",
+            );
           }
         }
         continue;
@@ -1046,6 +2591,8 @@ export class ThemeEngine {
         if (node.nodeType === Node.ELEMENT_NODE) {
           const element = node as Element;
           if (!element.hasAttribute(IGNORE_ATTRIBUTE)) {
+            this.redraw(element);
+            this.noteMedia(element);
             this.queueSubtree(element);
           }
         } else if (
@@ -1066,7 +2613,24 @@ export class ThemeEngine {
     if (this.removalsSincePrune >= PRUNE_AFTER_REMOVALS) {
       this.pruneDetached();
     }
-    if (this.queuedElements.size > 0) {
+    if (records.some((record) => record.type === "childList" && record.addedNodes.length > 0)) {
+      this.scheduleShadowSweep();
+    }
+    if (
+      records.some((record) =>
+        Array.from(record.addedNodes).some(
+          (node) =>
+            node.nodeType === Node.ELEMENT_NODE &&
+            ((node as Element).localName === "style" || (node as Element).localName === "link"),
+        ),
+      )
+    ) {
+      this.scheduleStateScan();
+    }
+    if (this.queuedElements.size > BATCH_SIZE) {
+      this.prioritiseNext = true;
+    }
+    if (this.queuedElements.size > 0 || this.pendingMedia.size > 0 || this.toggled.size > 0) {
       this.scheduleBatchWork();
     }
   }
@@ -1120,7 +2684,7 @@ export class ThemeEngine {
   }
 
   private scheduleBatchWork(): void {
-    if (this.batchHandle !== null) {
+    if (this.batchHandle !== null || !this.state.tokens) {
       return;
     }
     this.batchHandle = this.win.requestAnimationFrame(() => {
@@ -1130,14 +2694,29 @@ export class ThemeEngine {
   }
 
   private processQueuedBatch(): void {
-    const batch = [...this.queuedElements].slice(0, BATCH_SIZE);
+    // A large burst of new content (a page still loading) is themed where the
+    // user is looking first, once, before it is worked through frame by frame.
+    if (this.prioritiseNext && this.queuedElements.size > BATCH_SIZE) {
+      this.prioritiseNext = false;
+      this.prioritiseViewport(BATCH_SIZE);
+    }
+    if (this.toggled.size > 0 && this.state.tokens) {
+      this.processToggles();
+    }
+    if (this.pendingMedia.size > 0 && this.state.tokens) {
+      this.checkPendingMedia();
+    }
+    const batch: Element[] = [];
+    for (const element of this.queuedElements) {
+      if (batch.length >= BATCH_SIZE) {
+        break;
+      }
+      batch.push(element);
+    }
     for (const element of batch) {
       this.queuedElements.delete(element);
     }
-    this.resampleFlagged(batch);
-    for (const element of batch) {
-      this.inspectAndStyle(element);
-    }
+    this.processElements(batch);
     if (this.queuedElements.size > 0) {
       this.scheduleBatchWork();
     }
@@ -1156,15 +2735,17 @@ export class ThemeEngine {
         Date.now() - start < max &&
         (!deadline || deadline.timeRemaining() > 1)
       ) {
-        const next = this.queuedElements.values().next().value as
-          | Element
-          | undefined;
-        if (!next) {
-          break;
+        const slice: Element[] = [];
+        for (const element of this.queuedElements) {
+          if (slice.length >= IDLE_SLICE_SIZE) {
+            break;
+          }
+          slice.push(element);
         }
-        this.queuedElements.delete(next);
-        this.resampleFlagged([next]);
-        this.inspectAndStyle(next);
+        for (const element of slice) {
+          this.queuedElements.delete(element);
+        }
+        this.processElements(slice);
       }
       if (this.queuedElements.size > 0) {
         this.scheduleIdleWork();
@@ -1174,10 +2755,7 @@ export class ThemeEngine {
     if (this.win.requestIdleCallback) {
       this.idleHandle = this.win.requestIdleCallback(process, { timeout: 350 });
     } else {
-      this.idleHandle = this.win.setTimeout(
-        () => process(),
-        32,
-      ) as unknown as number;
+      this.idleHandle = this.win.setTimeout(() => process(), 32) as unknown as number;
     }
   }
 
@@ -1190,7 +2768,7 @@ export class ThemeEngine {
         // The node may be re-inserted elsewhere (a move reports a removal and
         // an addition). Strip our overrides so it is re-inspected from its
         // original author colors instead of from Darkr's mapped ones.
-        this.cleanupElement(element, inspection);
+        this.cleanupElement(element);
         this.inspections.delete(element);
       }
       if (element.shadowRoot) {
@@ -1211,26 +2789,27 @@ export class ThemeEngine {
     root.host.removeAttribute("data-darkr-shadow");
   }
 
-  private cleanupElement(
-    element: Element,
-    _inspection: InspectedElement,
-  ): void {
-    element.removeAttribute(SURFACE_ATTRIBUTE);
-    element.removeAttribute(TEXT_ATTRIBUTE);
-    element.removeAttribute(BORDER_ATTRIBUTE);
-    const htmlElement = element as HTMLElement;
-    htmlElement.style.removeProperty(ELEMENT_SURFACE_VARIABLE);
-    htmlElement.style.removeProperty(ELEMENT_TEXT_VARIABLE);
-    htmlElement.style.removeProperty(ELEMENT_BORDER_VARIABLE);
+  private cleanupElement(element: Element): void {
+    element.removeAttribute(ELEMENT_ATTRIBUTE);
   }
 
   private clearElements(): void {
-    for (const [element, inspection] of this.inspections) {
-      this.cleanupElement(element, inspection);
+    for (const element of this.inspections.keys()) {
+      this.cleanupElement(element);
     }
     this.inspections.clear();
     this.queuedElements.clear();
     this.resampleQueue.clear();
+    this.pendingMedia.clear();
+    this.toggled.clear();
+    this.pictures = new WeakSet();
+    this.iconHosts = new WeakSet();
+    this.animated = new WeakSet();
+    this.editorRules.clear();
+    this.dirtyEditors.clear();
+    this.drawings = new WeakMap();
+    this.labelUnder = new WeakMap();
+    this.labelledShapes = new WeakSet();
     this.removalsSincePrune = 0;
   }
 
@@ -1255,7 +2834,5 @@ export const themeEngineTestUtilities = {
   buildDocumentCss,
   buildShadowCss,
   STYLE_ID,
-  ROOT_CLASS,
-  SEMANTIC_CLASS,
-  GRAYSCALE_CLASS,
+  ROOT_ATTRIBUTE,
 };

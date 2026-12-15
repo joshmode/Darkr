@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>update cards</title>
+    <style>
+      body { background: #fff; color: #111; font-family: system-ui; margin: 0; }
+      header { background: #fff; padding: 8px; }
+      .card { background: #fafafa; border: 1px solid #ddd; padding: 2px 8px; margin: 2px; }
+      .card p { color: #222; margin: 2px; }
+    </style>
+  </head>
+  <body>
+    <header><h1>Cards</h1></header>
+    <div id="cards"></div>
+    <script>
+      document.getElementById("cards").innerHTML = Array.from(
+        { length: 200 },
+        (_, i) => `<div class="card"><p>Card ${i} with <b>bold</b> text</p></div>`,
+      ).join("");
+    </script>
+  </body>
+</html>

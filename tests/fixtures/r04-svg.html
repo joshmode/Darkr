@@ -1,0 +1,24 @@
+<!doctype html><html><head><meta charset="utf-8"><title>R-04 SVG diagrams</title>
+<style>body{background:#fff;color:#111;font-family:system-ui;padding:16px}</style></head><body>
+<p>Diagram below (Mermaid-like):</p>
+<svg width="420" height="140" viewBox="0 0 420 140">
+  <rect id="r1" x="10" y="10" width="180" height="60" fill="#ffffff" stroke="#333"/>
+  <text id="t1" x="30" y="45" fill="#111111" font-size="18">Node A</text>
+  <rect id="r2" x="220" y="10" width="180" height="60" fill="#ECECFF" stroke="#9370DB"/>
+  <text id="t2" x="240" y="45" fill="#333333" font-size="18">Node B</text>
+  <g style="fill:#fff"><rect id="r3" x="10" y="80" width="180" height="50"/></g>
+  <text id="t3" x="30" y="112" font-size="18">Inherited fill text</text>
+</svg>
+<p>SVG page render (document viewer style):</p>
+<svg width="420" height="120" style="background:#fff"><rect id="page" width="420" height="120" fill="white"/><text id="pt" x="10" y="40" fill="black" font-size="16">Page text rendered as SVG</text></svg>
+<p>Mermaid-style HTML labels, a dark node and a plain icon:</p>
+<svg id="more" width="420" height="120" viewBox="0 0 420 120">
+  <g class="node">
+    <rect id="r4" x="10" y="10" width="180" height="60" fill="#ECECFF" stroke="#9370DB"/>
+    <g><foreignObject x="30" y="25" width="140" height="30"><div xmlns="http://www.w3.org/1999/xhtml"><span id="t4" style="color:#333">HTML label</span></div></foreignObject></g>
+  </g>
+  <rect id="r5" x="220" y="10" width="180" height="60" fill="#1f2937"/>
+  <text id="t5" x="240" y="45" fill="#ffffff" font-size="18">Dark node</text>
+  <path id="arrow" d="M190 40 L215 40 L215 34 L225 42 L215 50 L215 44 L190 44 Z" fill="#333333"/>
+</svg>
+</body></html>

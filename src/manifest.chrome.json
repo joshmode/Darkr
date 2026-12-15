@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Darkr",
-  "short_name": "Darkr",
-  "description": "A calm, local-first reading theme for the web. No account, tracking, or network requests.",
-  "version": "2.0.0",
+  "name": "__MSG_extensionName__",
+  "short_name": "__MSG_extensionName__",
+  "description": "__MSG_extensionDescription__",
+  "version": "2.1.0",
   "minimum_chrome_version": "109",
   "icons": {
     "48": "images/icon-48.png",
@@ -27,12 +27,14 @@
         "content.js"
       ],
       "run_at": "document_start",
-      "all_frames": true
+      "all_frames": true,
+      "match_about_blank": true,
+      "match_origin_as_fallback": true
     }
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Darkr",
+    "default_title": "__MSG_actionTitle__",
     "default_icon": {
       "16": "images/toolbar-icon-16.png",
       "19": "images/toolbar-icon-19.png",
@@ -40,12 +42,27 @@
       "38": "images/toolbar-icon-38.png"
     }
   },
+  "commands": {
+    "toggle-site": {
+      "suggested_key": {
+        "default": "Alt+Shift+D"
+      },
+      "description": "__MSG_commandToggleSite__"
+    },
+    "toggle-everywhere": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "__MSG_commandToggleEverywhere__"
+    }
+  },
   "options_ui": {
     "page": "options.html",
     "open_in_tab": true
   },
   "permissions": [
-    "storage"
+    "storage",
+    "scripting"
   ],
   "host_permissions": [
     "http://*/*",
@@ -53,5 +70,6 @@
   ],
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'"
-  }
+  },
+  "default_locale": "en"
 }
