@@ -93,7 +93,8 @@ describe("ThemeEngine", () => {
     engine.apply(config({ mode: "sepia", sepiaIntensity: 80 }));
     engine.flush();
     expect(document.querySelectorAll("style#darkr-theme-styles")).toHaveLength(1);
-    expect(document.documentElement.style.getPropertyValue("--darkr-bg")).not.toBe("");
+    expect(document.querySelector("#darkr-theme-styles")?.textContent).toContain("--darkr-bg:");
+    expect(document.documentElement.style.getPropertyValue("--darkr-bg")).toBe("");
     expect(hasRole(document.getElementById("card")!, "s")).toBe(true);
   });
 
@@ -192,10 +193,9 @@ describe("ThemeEngine", () => {
     const tokens = buildThemeTokens(config({ mode: "warm", warmth: 60 }));
     expect(tokens).not.toBeNull();
     if (!tokens) return;
-    const root = document.documentElement;
-    expect(root.style.getPropertyValue("--darkr-bg")).not.toBe("");
-    expect(root.style.getPropertyValue("--darkr-scheme")).toBe("light");
-    expect(parseCssColor(root.style.getPropertyValue("--darkr-bg"))).not.toBeNull();
+    const sheet = document.querySelector("#darkr-theme-styles")?.textContent ?? "";
+    expect(sheet).toContain("--darkr-scheme: light;");
+    expect(parseCssColor(sheet.match(/--darkr-bg: ([^;]+);/)?.[1] ?? "")).not.toBeNull();
   });
 
   it("does nothing in Original mode", () => {
@@ -243,7 +243,9 @@ describe("ThemeEngine", () => {
     loadFixture("article");
     engine.apply(config({ mode: "dark", darkBackground: 0 }));
     engine.flush();
-    expect(document.documentElement.style.getPropertyValue("--darkr-bg")).toBe("#000000");
+    expect(document.querySelector("#darkr-theme-styles")?.textContent).toContain(
+      "--darkr-bg: #000000;",
+    );
     expect(document.querySelector("#darkr-theme-styles")?.textContent).toContain(
       "background-color: var(--darkr-bg) !important",
     );

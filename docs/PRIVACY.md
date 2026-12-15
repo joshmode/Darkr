@@ -60,7 +60,7 @@ or other page content. A hostname remains in local extension storage only if
 you save a site rule for it.
 
 Darkr adds only a style sheet and small Darkr-specific attributes to the pages
-you allow. Choosing the Original mode, pausing Darkr, setting a site to Never,
+you allow. Pausing Darkr, setting a site to Never,
 or removing the extension takes those additions off the page.
 
 Websites that you visit may still collect information independently under their
