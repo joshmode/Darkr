@@ -272,6 +272,8 @@ const rgbKey = (color: Rgba): string => `${color.r},${color.g},${color.b}`;
 // paints the hidden text over the page. Real DOM editors are contenteditable.
 const EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable="false"])';
 const DESIGN_MODE_ATTRIBUTE = "data-darkr-designmode";
+/** Set on <html> when the page paints its own `url()` background on html/body. */
+const PAGE_IMAGE_ATTRIBUTE = "data-darkr-pageimage";
 
 /**
  * True for anything inside an editable region, except the region's own root.
@@ -549,10 +551,14 @@ ${SEMANTIC_ROOT} {
 }
 ${layered(`@media screen {
 ${SEMANTIC_ROOT} {
-  background-color: var(--darkr-bg) !important;
   color-scheme: var(--darkr-scheme) !important;
 }
-${SEMANTIC_ROOT} body {
+/* A page that paints its own image behind everything keeps its colours: Darkr
+   would otherwise put light text on a light photo or texture. */
+${SEMANTIC_ROOT}:not([${PAGE_IMAGE_ATTRIBUTE}]) {
+  background-color: var(--darkr-bg) !important;
+}
+${SEMANTIC_ROOT}:not([${PAGE_IMAGE_ATTRIBUTE}]) body {
   background-color: var(--darkr-bg) !important;
   color: var(--darkr-text) !important;
 }
@@ -621,7 +627,13 @@ export class ThemeEngine {
   private readonly doc: Document;
   private readonly win: IdleWindow;
   private readonly inspections = new ElementRecords<InspectedElement>();
-  private bodyAuthor: { text: Rgba | null; fill: Rgba | null; stroke: Rgba | null } | null = null;
+  private bodyAuthor: {
+    text: Rgba | null;
+    fill: Rgba | null;
+    stroke: Rgba | null;
+    image: boolean;
+    surface: Rgb;
+  } | null = null;
   private readonly shadowStyles = new Map<ShadowRoot, HTMLStyleElement>();
   private readonly shadowObservers = new Map<ShadowRoot, MutationObserver>();
   private readonly queuedElements = new Set<Element>();
@@ -801,6 +813,7 @@ export class ThemeEngine {
     this.desiredRootValue = isSemantic ? SEMANTIC_VALUE : GRAYSCALE_VALUE;
     root.setAttribute(ROOT_ATTRIBUTE, this.desiredRootValue);
     root.toggleAttribute(DESIGN_MODE_ATTRIBUTE, this.doc.designMode === "on");
+    root.toggleAttribute(PAGE_IMAGE_ATTRIBUTE, isSemantic && this.getBodyAuthor().image);
     this.ensureRootObserver();
 
     if (isSemantic) {
@@ -998,6 +1011,7 @@ export class ThemeEngine {
     root.removeAttribute(ROOT_ATTRIBUTE);
     this.desiredRootValue = null;
     root.removeAttribute(DESIGN_MODE_ATTRIBUTE);
+    root.removeAttribute(PAGE_IMAGE_ATTRIBUTE);
     for (const name of ROOT_VARIABLES) {
       root.style.removeProperty(name);
     }
@@ -2051,14 +2065,20 @@ export class ThemeEngine {
     return (pending.get(parent) ?? this.inspections.get(parent))?.[key];
   }
 
-  private getBodyAuthor(): { text: Rgba | null; fill: Rgba | null; stroke: Rgba | null } {
+  private getBodyAuthor(): NonNullable<ThemeEngine["bodyAuthor"]> {
     if (!this.bodyAuthor) {
       this.bodyAuthor = this.readAuthorStyles(() => {
-        const style = getComputedStyle(this.doc.body ?? this.doc.documentElement);
+        const body = this.doc.body ?? this.doc.documentElement;
+        const style = getComputedStyle(body);
+        const rootStyle = getComputedStyle(this.doc.documentElement);
+        const background =
+          opaqueColor(style.backgroundColor) ?? opaqueColor(rootStyle.backgroundColor);
         return {
           text: inspectableColor(style.color),
           fill: inspectableColor(style.fill),
           stroke: inspectableColor(style.stroke),
+          image: isImageFill(style) || isImageFill(rootStyle),
+          surface: background ?? { r: 255, g: 255, b: 255 },
         };
       });
     }
@@ -2258,6 +2278,10 @@ export class ThemeEngine {
         break;
       }
       node = node.parentNode;
+    }
+    if (this.getBodyAuthor().image) {
+      const color = this.getBodyAuthor().surface;
+      return { ref: fixedSurface(color), color };
     }
     return { ref: PAGE_SURFACE, color: this.palette.surfaceColor(PAGE_SURFACE) };
   }
