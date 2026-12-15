@@ -163,7 +163,10 @@ export function setSiteIncludeSubdomains(
 }
 
 export function getSiteRule(preferences: DarkrPreferences, host: string): SiteRule | undefined {
-  return Object.hasOwn(preferences.sites, host) ? preferences.sites[host] : undefined;
+  // Own keys only ("constructor" is a valid hostname). Object.hasOwn needs Safari 15.4.
+  return Object.getOwnPropertyDescriptor(preferences.sites, host)
+    ? preferences.sites[host]
+    : undefined;
 }
 
 /**
