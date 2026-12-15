@@ -389,6 +389,12 @@ function isBlended(samples: InspectedElement["samples"]): boolean {
   return Boolean(samples.blendMode) && samples.blendMode !== "normal";
 }
 
+/** A background that cannot be themed: text on it is judged by its real colour. */
+function keptBackdrop(samples: InspectedElement["samples"]): Backdrop | null {
+  const color = inspectableColor(samples.background);
+  return color ? { kind: "translucent", color, alpha: color.a } : null;
+}
+
 function readBackdrop(samples: InspectedElement["samples"]): Backdrop | null {
   const painted = isBlended(samples) ? inspectableColor(samples.background) : null;
   if (painted) {
@@ -442,6 +448,18 @@ function detectNativeDark(doc: Document): boolean {
   return darkSurface && (readableLightText || declaresDarkScheme);
 }
 
+/**
+ * Darkr's rules go in a cascade layer: an `!important` declaration in a layer
+ * beats every unlayered `!important` one whatever its specificity, which is how
+ * `#app .card p { color: … !important }` themes win or lose. Browsers without
+ * layers get the plain rules.
+ */
+const SUPPORTS_LAYERS = typeof CSSLayerBlockRule !== "undefined";
+const LAYER = "darkr";
+function layered(css: string): string {
+  return SUPPORTS_LAYERS ? `@layer ${LAYER} {\n${css}\n}` : css;
+}
+
 function buildDocumentCss(tokens: ThemeTokens): string {
   const variables = Object.entries(themeVariables(tokens))
     .map(([name, value]) => `${name}: ${value};`)
@@ -450,10 +468,14 @@ function buildDocumentCss(tokens: ThemeTokens): string {
   return `@media screen {
 ${SEMANTIC_ROOT} {
   ${variables}
-  background-color: var(--darkr-bg) !important;
-  color-scheme: var(--darkr-scheme) !important;
   accent-color: var(--darkr-link);
   scrollbar-color: var(--darkr-border) var(--darkr-bg);
+}
+}
+${layered(`@media screen {
+${SEMANTIC_ROOT} {
+  background-color: var(--darkr-bg) !important;
+  color-scheme: var(--darkr-scheme) !important;
 }
 ${SEMANTIC_ROOT} body {
   background-color: var(--darkr-bg) !important;
@@ -504,7 +526,7 @@ ${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${NO_SHADOW_TOKEN}"] {
 ${GRAYSCALE_ROOT} {
   filter: grayscale(var(--darkr-grayscale)) !important;
 }
-}
+}`)}
 `;
 }
 
@@ -513,8 +535,10 @@ function buildShadowCss(): string {
 :host {
   color: var(--darkr-text, #f4f1ea);
 }
-:host [${ELEMENT_ATTRIBUTE}~="${NO_SHADOW_TOKEN}"] { text-shadow: none !important; }
 }
+${layered(`@media screen {
+:host [${ELEMENT_ATTRIBUTE}~="${NO_SHADOW_TOKEN}"] { text-shadow: none !important; }
+}`)}
 `;
 }
 
@@ -1033,18 +1057,23 @@ export class ThemeEngine {
   }
 
   private paletteCss(scope: string): string {
-    return this.palette
-      .rules(scope)
-      .map((css) => `@media screen { ${css} }`)
-      .join("\n");
+    return layered(
+      this.palette
+        .rules(scope)
+        .map((css) => `@media screen { ${css} }`)
+        .join("\n"),
+    );
   }
 
   private appendPaletteRule(entry: PaletteEntry): void {
     if (this.style) {
-      this.insertRule(this.style, `@media screen { ${this.palette.rule(SEMANTIC_ROOT, entry)} }`);
+      this.insertRule(
+        this.style,
+        layered(`@media screen { ${this.palette.rule(SEMANTIC_ROOT, entry)} }`),
+      );
     }
     for (const style of this.shadowStyles.values()) {
-      this.insertRule(style, `@media screen { ${this.palette.rule(":host", entry)} }`);
+      this.insertRule(style, layered(`@media screen { ${this.palette.rule(":host", entry)} }`));
     }
   }
 
@@ -1066,9 +1095,10 @@ export class ThemeEngine {
       this.style = this.doc.createElement("style");
       this.style.id = STYLE_ID;
       this.style.setAttribute(IGNORE_ATTRIBUTE, "");
-      (this.doc.head ?? this.doc.documentElement).append(this.style);
+      // First in the document, so the page's own layers rank after Darkr's.
+      (this.doc.head ?? this.doc.documentElement).prepend(this.style);
     }
-    this.style.textContent = `${buildDocumentCss(tokens)}${this.paletteCss(SEMANTIC_ROOT)}\n${this.editorCss()}\n${this.stateCss()}`;
+    this.style.textContent = `${buildDocumentCss(tokens)}${this.paletteCss(SEMANTIC_ROOT)}\n${layered(this.editorCss())}\n${layered(this.stateCss())}`;
     for (const style of this.shadowStyles.values()) {
       style.textContent = buildShadowCss() + this.paletteCss(":host");
     }
@@ -1456,7 +1486,7 @@ export class ThemeEngine {
       if (rule) {
         this.editorRules.set(selector, rule);
         if (this.style) {
-          this.insertRule(this.style, this.editorRuleCss(selector, rule));
+          this.insertRule(this.style, layered(this.editorRuleCss(selector, rule)));
         }
       }
     }
@@ -1611,6 +1641,12 @@ export class ThemeEngine {
     pending: ReadonlyMap<Element, InspectedElement> = new Map(),
   ): InspectedElement {
     const textControl = element.matches(NON_TEXT_CONTROL_SELECTOR);
+    // Inline `!important` cannot be outranked; what it paints stays as authored.
+    const inline = (element as HTMLElement).style;
+    const importantInline = (property: string): boolean =>
+      Boolean(inline?.getPropertyValue(property)) &&
+      inline.getPropertyPriority(property) === "important";
+    const keepBackground = importantInline("background-color") || importantInline("background");
     const isSvg = element instanceof SVGElement;
     const samples = sampleStyle(style);
     const pseudo = this.readPseudo(element, style);
@@ -1631,12 +1667,16 @@ export class ThemeEngine {
       }
       return inspectableColor(own);
     };
-    const text = textControl ? null : original("text", samples.text, parentStyle?.color);
+    const text =
+      textControl || importantInline("color")
+        ? null
+        : original("text", samples.text, parentStyle?.color);
     const fill = isSvg ? original("fill", style.fill, parentStyle?.fill) : null;
     const stroke = isSvg ? original("stroke", style.stroke, parentStyle?.stroke) : null;
     const blended = isBlended(samples);
     return {
-      background: samples.iconMask || blended ? null : opaqueColor(samples.background),
+      background:
+        samples.iconMask || blended || keepBackground ? null : opaqueColor(samples.background),
       blended,
       mask: samples.iconMask ? inspectableColor(samples.background) : null,
       text,
@@ -1650,7 +1690,11 @@ export class ThemeEngine {
       hasDirectText: !textControl && hasDirectText(element),
       pseudo,
       surface: null,
-      backdrop: samples.iconMask ? null : readBackdrop(samples),
+      backdrop: samples.iconMask
+        ? null
+        : keepBackground
+          ? keptBackdrop(samples)
+          : readBackdrop(samples),
       hostStyleSignature: inlineStyleSignature(element),
       samples,
     };
