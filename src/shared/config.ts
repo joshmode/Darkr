@@ -239,7 +239,8 @@ const MIGRATIONS: Record<number, (stored: Record<string, unknown>) => Record<str
   // becomes the master switch off; a site whose mode was Original becomes Never.
   1: (stored) => {
     const next: Record<string, unknown> = { ...stored, schemaVersion: 2 };
-    if (isRecord(stored.defaults) && stored.defaults.mode === "original") {
+    const defaultWasOriginal = isRecord(stored.defaults) && stored.defaults.mode === "original";
+    if (isRecord(stored.defaults) && defaultWasOriginal) {
       next.enabled = false;
       next.defaults = { ...stored.defaults, mode: DEFAULT_THEME_CONFIG.mode };
     }
@@ -253,7 +254,14 @@ const MIGRATIONS: Record<number, (stored: Record<string, unknown>) => Record<str
         const nested = isRecord(rule.overrides) ? rule.overrides : null;
         const source = nested ?? rule;
         if (source.mode !== "original") {
-          sites[host] = rule;
+          // With Original as the default, a site that chose a real mode was the
+          // only kind that got themed; it must stay themed once the default
+          // becomes the master switch.
+          const optedIn =
+            defaultWasOriginal &&
+            source.mode !== undefined &&
+            (rule.policy === undefined || rule.policy === "auto");
+          sites[host] = optedIn ? { ...rule, policy: "allow" } : rule;
           continue;
         }
         const { mode: _dropped, ...rest } = source;

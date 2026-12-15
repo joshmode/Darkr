@@ -118,3 +118,38 @@ describe("theme state transitions", () => {
     expect(preferences.defaults).toEqual(DEFAULT_THEME_CONFIG);
   });
 });
+
+describe("migration from v1 when Original was the default (R-07)", () => {
+  it("keeps sites that chose a real mode themed", () => {
+    const stored = {
+      schemaVersion: 1,
+      enabled: true,
+      defaults: { mode: "original", darkBackground: 12 },
+      sites: {
+        "news.example": { policy: "auto", overrides: { mode: "dark" } },
+        "flat.example": { mode: "sepia" },
+        "other.example": { policy: "auto", overrides: { warmth: 50 } },
+        "never.example": { policy: "block", overrides: { mode: "dark" } },
+        "orig.example": { policy: "auto", overrides: { mode: "original" } },
+      },
+    };
+    const preferences = normalizePreferences(stored);
+    expect(preferences.enabled).toBe(false);
+    const on = (host: string) => resolveAppearance(preferences, host);
+    expect(on("news.example")).toMatchObject({ enabled: true, config: { mode: "dark" } });
+    expect(on("flat.example")).toMatchObject({ enabled: true, config: { mode: "sepia" } });
+    expect(on("other.example").enabled).toBe(false);
+    expect(on("never.example").enabled).toBe(false);
+    expect(on("orig.example").enabled).toBe(false);
+    expect(on("unlisted.example").enabled).toBe(false);
+  });
+
+  it("does not turn automatic sites into Always when the default was a real mode", () => {
+    const preferences = normalizePreferences({
+      schemaVersion: 1,
+      defaults: { mode: "dark" },
+      sites: { "a.example": { policy: "auto", overrides: { mode: "sepia" } } },
+    });
+    expect(preferences.sites["a.example"]?.policy).toBe("auto");
+  });
+});
