@@ -60,3 +60,17 @@ export function localizeDocument(root: ParentNode = document): void {
     }
   }
 }
+
+/** On a Mac the Alt key is labelled Option: rename it in shortcut hints. */
+export function useMacKeyNames(root: ParentNode = document): void {
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const platform = nav.userAgentData?.platform ?? nav.platform ?? "";
+  if (!/mac/i.test(platform)) {
+    return;
+  }
+  for (const key of root.querySelectorAll("kbd")) {
+    if (key.textContent === "Alt") {
+      key.textContent = t("keyOption", "Option");
+    }
+  }
+}
