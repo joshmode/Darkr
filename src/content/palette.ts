@@ -107,6 +107,12 @@ export class Palette {
   private readonly byKey = new Map<string, PaletteEntry>();
   private readonly entries: PaletteEntry[] = [];
   private tokens: ThemeTokens | null = null;
+  /**
+   * Extra selector appended to every rule. Browsers without cascade layers use
+   * it to outrank author `!important` rules that carry ID selectors
+   * (`:not(#\#)` adds an ID's specificity per use and matches every element).
+   */
+  boost = "";
   /** Called when an entry is added, with the CSS rule body for each scope. */
   onAdd: ((entry: PaletteEntry) => void) | null = null;
 
@@ -178,11 +184,13 @@ export class Palette {
 
   /** CSS rules for every entry, each prefixed with `scope` (a selector ending before the attribute). */
   rules(scope: string): string[] {
-    return this.entries.filter((entry) => !entry.silent).map((entry) => rule(scope, entry));
+    return this.entries
+      .filter((entry) => !entry.silent)
+      .map((entry) => rule(scope, entry, this.boost));
   }
 
   rule(scope: string, entry: PaletteEntry): string {
-    return rule(scope, entry);
+    return rule(scope, entry, this.boost);
   }
 
   private get(
@@ -262,6 +270,6 @@ export class Palette {
   }
 }
 
-function rule(scope: string, entry: PaletteEntry): string {
-  return `${scope} [data-darkr~="${entry.token}"]${PSEUDO[entry.role] ?? ""} { ${PROPERTY[entry.role]}: ${entry.value} !important; }`;
+function rule(scope: string, entry: PaletteEntry, boost: string): string {
+  return `${scope} [data-darkr~="${entry.token}"]${boost}${PSEUDO[entry.role] ?? ""} { ${PROPERTY[entry.role]}: ${entry.value} !important; }`;
 }
