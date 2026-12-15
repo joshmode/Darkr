@@ -4,6 +4,7 @@ import {
   clearSiteAppearance,
   hostnamePreferenceKey,
   isDarkrExport,
+  matchSiteRuleHost,
   normalizeHostname,
   normalizePreferences,
   normalizeThemeConfig,
@@ -11,6 +12,8 @@ import {
   restoreDefaultValues,
   setDefaultAppearance,
   setMasterEnabled,
+  setSitePolicy,
+  setSiteNativeDarkOverride,
   setSiteAppearance,
   themeConfigsEqual,
 } from "../src/shared/config";
@@ -175,5 +178,44 @@ describe("import guard (R-14)", () => {
     expect(preferences.enabled).toBe(false);
     expect(preferences.defaults.mode).toBe("dark");
     expect(preferences.sites["a.example"]).toEqual({ policy: "block", overrides: { warmth: 20 } });
+  });
+});
+
+describe("inherited subdomain rules (R-19)", () => {
+  const parent = normalizePreferences({
+    schemaVersion: 2,
+    sites: {
+      "example.com": {
+        policy: "allow",
+        includeSubdomains: true,
+        overrides: { mode: "sepia", warmth: 70 },
+      },
+    },
+  });
+
+  it("finds the host whose rule governs a subdomain", () => {
+    expect(matchSiteRuleHost(parent, "docs.example.com")).toBe("example.com");
+    expect(matchSiteRuleHost(parent, "example.com")).toBe("example.com");
+    expect(matchSiteRuleHost(parent, "other.org")).toBeUndefined();
+  });
+
+  it("an exact rule for the subdomain keeps the inherited policy and overrides", () => {
+    const next = setSiteNativeDarkOverride(parent, "docs.example.com", true);
+    expect(next.sites["docs.example.com"]).toEqual({
+      policy: "allow",
+      overrides: { mode: "sepia", warmth: 70 },
+      overrideNativeDark: true,
+    });
+    const flipped = setSitePolicy(parent, "docs.example.com", "block");
+    expect(flipped.sites["docs.example.com"]?.policy).toBe("block");
+    expect(flipped.sites["docs.example.com"]?.overrides).toEqual({ mode: "sepia", warmth: 70 });
+  });
+
+  it("choosing a site appearance does not turn an inherited Always into Automatic", () => {
+    const next = setSiteAppearance(parent, "docs.example.com", {
+      ...DEFAULT_THEME_CONFIG,
+      mode: "dark",
+    });
+    expect(next.sites["docs.example.com"]?.policy).toBe("allow");
   });
 });

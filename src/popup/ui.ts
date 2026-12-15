@@ -1,6 +1,7 @@
 import {
   clearSiteAppearance,
   getSiteRule,
+  matchSiteRuleHost,
   hostnamePreferenceKey,
   normalizePreferences,
   normalizeThemeConfig,
@@ -136,12 +137,18 @@ function currentConfig(): ThemeConfig | null {
   return app.preview ?? resolveCurrent(app.preferences).config;
 }
 
-function hasSiteOverride(): boolean {
-  if (!app.preferences) {
-    return false;
+/** The rule that customises this site's appearance, its own or an inherited one. */
+function customisingHost(): string | null {
+  if (!app.preferences || !app.hostname) {
+    return null;
   }
-  const rule = getSiteRule(app.preferences, app.hostname);
-  return Boolean(rule && Object.keys(rule.overrides ?? {}).length > 0);
+  const host = matchSiteRuleHost(app.preferences, app.hostname);
+  const rule = host ? getSiteRule(app.preferences, host) : undefined;
+  return host && rule && Object.keys(rule.overrides ?? {}).length > 0 ? host : null;
+}
+
+function hasSiteOverride(): boolean {
+  return customisingHost() !== null;
 }
 
 /** A customised site always edits its own settings; otherwise the user chooses. */
@@ -277,8 +284,11 @@ function renderStatus(): void {
     button.tabIndex = active ? 0 : -1;
     button.disabled = customised && button.dataset.scope === "all";
   }
+  const via = customisingHost();
   view.scopeNote.textContent = customised
-    ? t("popupCustomised", "Customised for this site.")
+    ? via && via !== app.hostname
+      ? t("popupCustomisedVia", `Customised via ${via}.`, via)
+      : t("popupCustomised", "Customised for this site.")
     : scope === "site"
       ? t("popupScopeSite", "Changes apply to this site only.")
       : t("popupScopeAll", "Changes apply to every site.");
@@ -344,7 +354,7 @@ async function persistPreview(): Promise<void> {
   if (effectiveScope() === "all") {
     app.preferences = setDefaultAppearance(app.preferences, saving);
   } else if (app.hostname) {
-    app.preferences = setSiteAppearance(app.preferences, app.hostname, saving);
+    app.preferences = setSiteAppearance(app.preferences, customisingHost() ?? app.hostname, saving);
   }
   await savePreferences(browser.storage.local, app.preferences);
   // Keep a newer preview made while the write was in flight; its own debounce
@@ -472,7 +482,7 @@ view.reset.addEventListener("click", async () => {
   if (!browser || !app.preferences) {
     return;
   }
-  app.preferences = clearSiteAppearance(app.preferences, app.hostname);
+  app.preferences = clearSiteAppearance(app.preferences, customisingHost() ?? app.hostname);
   app.preview = null;
   app.scope = "all";
   await sendPreview(app.preferences.defaults);

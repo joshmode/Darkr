@@ -675,6 +675,16 @@
     "message": "Personnalisé pour ce site.",
     "description": "Message shown by the extension UI."
   },
+  "popupCustomisedVia": {
+    "message": "Personnalisé via $HOST$.",
+    "description": "Shown in the popup when an inherited (parent domain) rule customises this site. $HOST$ is that rule's domain.",
+    "placeholders": {
+      "host": {
+        "content": "$1",
+        "example": "example.com"
+      }
+    }
+  },
   "popupScopeSite": {
     "message": "Les modifications s'appliquent à ce site uniquement.",
     "description": "Message shown by the extension UI."
