@@ -151,3 +151,21 @@ describe("translated catalogues", () => {
     });
   }
 });
+
+describe("platform key names (R-22)", () => {
+  it("shows Option for the Alt key on a Mac only", async () => {
+    const { useMacKeyNames } = await import("../src/shared/i18n");
+    const platform = Object.getOwnPropertyDescriptor(Navigator.prototype, "platform");
+    const render = () => {
+      document.body.innerHTML = "<kbd>Alt</kbd>+<kbd>Shift</kbd>";
+      useMacKeyNames();
+      return document.body.textContent;
+    };
+    Object.defineProperty(navigator, "platform", { value: "MacIntel", configurable: true });
+    expect(render()).toBe("Option+Shift");
+    Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
+    expect(render()).toBe("Alt+Shift");
+    delete (navigator as unknown as Record<string, unknown>).platform;
+    if (platform) Object.defineProperty(Navigator.prototype, "platform", platform);
+  });
+});

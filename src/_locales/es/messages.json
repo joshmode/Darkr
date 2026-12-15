@@ -952,5 +952,21 @@
   "optionsExampleCom": {
     "message": "example.com",
     "description": "Placeholder example hostname in the add-site field."
+  },
+  "previewPage": {
+    "message": "Página",
+    "description": "Label of the page-surface swatch in the appearance preview strips."
+  },
+  "welcomeSampleIntro": {
+    "message": "La legibilidad viene de un contraste predecible y un color contenido.",
+    "description": "UI text on the welcome page: first sentence of the live sample."
+  },
+  "welcomeSampleAnd": {
+    "message": "y",
+    "description": "UI text on the welcome page: the word joining the sample link and the quieter text."
+  },
+  "keyOption": {
+    "message": "Opción",
+    "description": "Name of the Alt key on a Mac keyboard, shown in keyboard shortcut hints."
   }
 }
