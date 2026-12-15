@@ -1,6 +1,6 @@
 {
   "name": "darkr-chrome",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "description": "Darkr — a calm, local-first reading theme for Chrome.",
   "type": "module",
