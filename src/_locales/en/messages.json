@@ -968,5 +968,13 @@
   "keyOption": {
     "message": "Option",
     "description": "Name of the Alt key on a Mac keyboard, shown in keyboard shortcut hints."
+  },
+  "popupScopeLocked": {
+    "message": "This site has its own settings. Reset them to change every site.",
+    "description": "Message shown by the extension UI."
+  },
+  "popupNoEffectNativeDark": {
+    "message": "This site keeps its own dark look, so changes here will not show on it.",
+    "description": "Message shown by the extension UI."
   }
 }

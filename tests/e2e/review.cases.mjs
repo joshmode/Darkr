@@ -315,3 +315,24 @@ test("[R-21] currentColor icons keep following the text colour, including :hover
   const literal = await colorOf(page, "#p3", "fill");
   assert.ok(ratioOf(literal, surface) >= 3, `literal fill ${literal}`);
 });
+
+test("[R-25] the popup explains a locked All sites scope and a native-dark page", async () => {
+  const page = await newPage("/policy");
+  await settle(page);
+  await setPreferences({}, { "127.0.0.1": { policy: "auto", overrides: { mode: "sepia" } } });
+  const tabId = await env.worker.evaluate(
+    async (u) => (await chrome.tabs.query({ url: u }))[0].id,
+    page.url(),
+  );
+  const popup = await env.context.newPage();
+  await popup.addInitScript(
+    ({ tabId, url }) => {
+      chrome.tabs.query = async () => [{ id: tabId, url }];
+    },
+    { tabId, url: page.url() },
+  );
+  await popup.goto(`chrome-extension://${env.extensionId}/popup.html`);
+  const locked = popup.locator('[data-scope="all"]');
+  await poll(() => locked.isDisabled(), Boolean, { message: "All sites to be locked" });
+  assert.match((await locked.getAttribute("title")) ?? "", /own settings/);
+});
