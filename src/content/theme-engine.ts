@@ -4,7 +4,11 @@ import { removeLegacyRootClasses } from "./takeover";
 import { MEDIA_SELECTOR, VIEWER_SELECTOR, pictureContainer } from "./regions";
 import { layoutLabels, outermostSvg } from "./svg";
 import { MAX_EDITOR_ELEMENTS, editorSelector } from "./editor-styles";
-import { type StateRule, collectSheetStateRules } from "./state-rules";
+import {
+  type StateRule,
+  collectCurrentColorSelectors,
+  collectSheetStateRules,
+} from "./state-rules";
 import {
   PAGE_SURFACE,
   Palette,
@@ -99,6 +103,7 @@ const MAX_ICON_SIZE = 96;
 const LARGE_SUBTREE = 300;
 /** More colour changes than this within a second make an element "animated". */
 const ANIMATED_CHANGES = 5;
+const CURRENT_COLOR_VALUE = /^currentcolor$/i;
 /** Flagged elements per batch up to which marks are lifted instead of the root switch. */
 const STRIP_LIMIT = 2500;
 /** Removed-node count after which detached bookkeeping is swept. */
@@ -152,6 +157,8 @@ interface InspectedElement {
   /** The colour drawing a mask-image icon: a foreground paint, not a surface. */
   mask: Rgba | null;
   text: Rgba | null;
+  /** An SVG paint here is `currentColor`: the text colour must reach it. */
+  followsColor: boolean;
   /** SVG paint (computed fill / stroke); null outside SVG or when `none`. */
   fill: Rgba | null;
   stroke: Rgba | null;
@@ -628,6 +635,10 @@ export class ThemeEngine {
   private readonly rootStyleSnapshots = new WeakMap<Element, string>();
   private shadowSweepTimer: number | null = null;
   private stateRules: StateRule[] = [];
+  /** Selectors of rules painting with currentColor, as one `:is()` list per property. */
+  private currentColorSelectors = { fill: "", stroke: "" };
+  /** Elements whose own colour an icon inside them follows (currentColor). */
+  private iconHosts = new WeakSet<Element>();
   private stateSheets = new Map<CSSStyleSheet, { length: number; rules: StateRule[] }>();
   private stateScanTimer: number | null = null;
   private readonly onResourceLoad = (event: Event): void => {
@@ -770,6 +781,7 @@ export class ThemeEngine {
     };
 
     this.palette.setTokens(tokens);
+    this.refreshCurrentColorSelectors();
     this.doc.addEventListener("load", this.onResourceLoad, true);
 
     if (wasSemantic && !isSemantic) {
@@ -1229,6 +1241,7 @@ export class ThemeEngine {
     }
     this.stateSheets = seen;
     this.stateRules = all.slice(0, STATE_RULE_LIMIT);
+    this.refreshCurrentColorSelectors();
     if (rewrite || !this.style) {
       this.installStyle(tokens);
       return;
@@ -1237,6 +1250,31 @@ export class ThemeEngine {
       if (this.stateRules.includes(rule)) {
         this.insertRule(this.style, layered(this.stateRuleCss(rule)));
       }
+    }
+  }
+
+  /** Re-reads which rules paint with currentColor; icons inspected before then are re-read. */
+  private refreshCurrentColorSelectors(): void {
+    const found = collectCurrentColorSelectors(this.doc);
+    const next = {
+      fill: found.fill.length ? `:is(${found.fill.join(", ")})` : "",
+      stroke: found.stroke.length ? `:is(${found.stroke.join(", ")})` : "",
+    };
+    if (
+      next.fill === this.currentColorSelectors.fill &&
+      next.stroke === this.currentColorSelectors.stroke
+    ) {
+      return;
+    }
+    this.currentColorSelectors = next;
+    for (const [element, inspection] of this.inspections) {
+      if (inspection.fill || inspection.stroke) {
+        this.resampleQueue.add(element);
+        this.queuedElements.add(element);
+      }
+    }
+    if (this.queuedElements.size > 0) {
+      this.scheduleBatchWork();
     }
   }
 
@@ -1956,8 +1994,19 @@ export class ThemeEngine {
       textControl || importantInline("color")
         ? null
         : original("text", samples.text, parentStyle?.color);
-    const fill = isSvg ? original("fill", style.fill, parentStyle?.fill) : null;
-    const stroke = isSvg ? original("stroke", style.stroke, parentStyle?.stroke) : null;
+    // currentColor paints follow the text colour; freezing them to today's
+    // value would stop them following :hover and :focus.
+    const followsColor =
+      isSvg &&
+      (this.paintIsCurrentColor(element, "fill") || this.paintIsCurrentColor(element, "stroke"));
+    const fill =
+      isSvg && !this.paintIsCurrentColor(element, "fill")
+        ? original("fill", style.fill, parentStyle?.fill)
+        : null;
+    const stroke =
+      isSvg && !this.paintIsCurrentColor(element, "stroke")
+        ? original("stroke", style.stroke, parentStyle?.stroke)
+        : null;
     const blended = isBlended(samples);
     return {
       background:
@@ -1965,6 +2014,7 @@ export class ThemeEngine {
       blended,
       mask: samples.iconMask ? inspectableColor(samples.background) : null,
       text,
+      followsColor,
       fill,
       stroke,
       borders: BORDER_SIDES.map((side) =>
@@ -2103,6 +2153,54 @@ export class ThemeEngine {
     }
   }
 
+  /** Whether the specified (not computed) fill / stroke of `element` is currentColor. */
+  private paintIsCurrentColor(element: Element, property: "fill" | "stroke"): boolean {
+    const selector = this.currentColorSelectors[property];
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const inline = (node as SVGElement).style?.getPropertyValue(property).trim();
+      let value = inline || "";
+      if (!value && selector) {
+        try {
+          if (node.matches(selector)) {
+            return true;
+          }
+        } catch {
+          // An unparseable selector from a page sheet.
+        }
+      }
+      value = value || node.getAttribute(property)?.trim() || "";
+      if (value && value !== "inherit") {
+        return CURRENT_COLOR_VALUE.test(value);
+      }
+      if (node.localName === "svg" && !(node as SVGElement).ownerSVGElement) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  /** The nearest ancestor that declares the colour an icon in `element` follows. */
+  private colourHost(element: Element, inspection: InspectedElement): Element | null {
+    if (!inspection.text) {
+      return null;
+    }
+    const own = rgbToCss(inspection.text);
+    let host: Element = element;
+    for (
+      let parent = parentElementOf(element);
+      parent && parent !== this.doc.body && parent !== this.doc.documentElement;
+      parent = parentElementOf(parent)
+    ) {
+      const text = this.inspections.get(parent)?.text;
+      if (!text || rgbToCss(text) !== own) {
+        break;
+      }
+      host = parent;
+    }
+    const bodyText = this.getBodyAuthor().text;
+    return bodyText && rgbToCss(bodyText) === own && host !== element ? null : host;
+  }
+
   /**
    * Counts an inline colour change. An element that keeps changing colour (a
    * hue cycle, a fade) is left as authored: every frame's colour would
@@ -2225,7 +2323,18 @@ export class ThemeEngine {
     let mappedText: Rgb | null = null;
     // An editable root carries the text colour its content inherits, whether or
     // not it has text of its own yet.
-    const bearsText = inspection.hasDirectText || element.matches(EDITABLE_SELECTOR);
+    if (inspection.followsColor) {
+      const host = this.colourHost(element, inspection);
+      if (host && !this.iconHosts.has(host)) {
+        this.iconHosts.add(host);
+        const hostInspection = this.inspections.get(host);
+        if (hostInspection && host !== element) {
+          this.styleInspectedElement(host, hostInspection);
+        }
+      }
+    }
+    const bearsText =
+      inspection.hasDirectText || this.iconHosts.has(element) || element.matches(EDITABLE_SELECTOR);
     if (inspection.text && bearsText && !isProtectedEditor(element)) {
       if (!element.matches(SKIP_TEXT_INSIDE)) {
         const key = rgbKey(inspection.text);
@@ -2672,6 +2781,7 @@ export class ThemeEngine {
     this.pendingMedia.clear();
     this.toggled.clear();
     this.pictures = new WeakSet();
+    this.iconHosts = new WeakSet();
     this.animated = new WeakSet();
     this.editorRules.clear();
     this.dirtyEditors.clear();

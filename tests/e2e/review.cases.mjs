@@ -290,3 +290,28 @@ test("[R-20] hover rules that start at the root work, and new sheets only append
     "the existing sheet was not rewritten",
   );
 });
+
+test("[R-21] currentColor icons keep following the text colour, including :hover", async () => {
+  const page = await newPage("/r21-currentcolor");
+  await settle(page);
+  const surface = await colorOf(page, "body", "backgroundColor");
+  for (const [path, button] of [
+    ["#p1", "#b1"],
+    ["#p2", "#b2"],
+  ]) {
+    await poll(
+      async () => [await colorOf(page, path, "fill"), await colorOf(page, button)],
+      ([fill, color]) => fill === color && ratioOf(fill, surface) >= 3,
+      { message: `${path} to follow its button's colour` },
+    );
+    await page.hover(button);
+    await poll(
+      async () => [await colorOf(page, path, "fill"), await colorOf(page, button)],
+      ([fill, color]) => fill === color,
+      { message: `${path} to follow the hover colour` },
+    );
+    await page.mouse.move(0, 0);
+  }
+  const literal = await colorOf(page, "#p3", "fill");
+  assert.ok(ratioOf(literal, surface) >= 3, `literal fill ${literal}`);
+});
