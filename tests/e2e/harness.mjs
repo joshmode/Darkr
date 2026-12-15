@@ -40,6 +40,34 @@ body{background:#fff;color:#111;font-family:system-ui;margin:0}
   },
 };
 
+GENERATED["/r10-bigload"] = () => {
+  const links = Array.from({ length: 1500 }, (_, i) => `<li><a href="#n${i}">Menu ${i}</a></li>`);
+  const cards = Array.from(
+    { length: 3000 },
+    (_, i) => `<div class="card" id="c${i}"><p>Card ${i}</p></div>`,
+  );
+  return `<!doctype html><meta charset="utf-8"><title>R-10</title><style>
+body{background:#fff;color:#111;font-family:system-ui;margin:0}
+nav ul{display:flex;flex-wrap:wrap;height:40px;overflow:hidden;margin:0}
+.card{background:#f4f4f4;border:1px solid #ddd;margin:4px;padding:4px}.card p{color:#333}
+</style><script>
+window.__samples = [];
+document.addEventListener("DOMContentLoaded", () => {
+  const start = performance.now();
+  const step = () => {
+    const card = document.querySelector("#c3");
+    window.__samples.push({
+      at: performance.now() - start,
+      themed: document.documentElement.hasAttribute("data-darkr"),
+      background: getComputedStyle(card).backgroundColor,
+    });
+    if (performance.now() - start < 1500) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+});
+</script><body><nav><ul>${links.join("")}</ul></nav>${cards.join("")}</body>`;
+};
+
 export const env = {
   context: null,
   worker: null,

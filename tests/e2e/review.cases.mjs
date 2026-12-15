@@ -226,3 +226,19 @@ test("[R-11] text over url() background images keeps readable colours", async ()
   assert.ok(luminanceOf(chev) < 0.1, `icon control is ${chev}`);
   assert.ok(ratioOf(await colorOf(page, "#chev-text"), chev) >= 4.5);
 });
+
+test("[R-10] cards in view are never light once the page is themed (no flash after DOMContentLoaded)", async () => {
+  const page = await newPage("/r10-bigload");
+  await poll(
+    () => page.evaluate(() => window.__samples?.at(-1)?.at ?? 0),
+    (at) => at > 1400,
+    { timeout: 15000, message: "sampling to finish" },
+  );
+  const samples = await page.evaluate(() => window.__samples);
+  const flashes = samples.filter((s) => s.themed && luminanceOf(s.background) > 0.5);
+  assert.deepEqual(flashes.slice(0, 3), [], "frames where the page was themed but the card light");
+  assert.ok(
+    samples.some((s) => s.themed && luminanceOf(s.background) < 0.1),
+    "ends themed",
+  );
+});
