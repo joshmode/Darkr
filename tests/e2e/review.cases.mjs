@@ -99,3 +99,48 @@ test("[R-04] SVG diagram and page text is readable on its own shapes", async () 
   const body = await colorOf(page, "body", "backgroundColor");
   assert.ok(ratioOf(await colorOf(page, "#arrow", "fill"), body) >= 3);
 });
+
+const hueOf = (value) => {
+  const [r, g, b] = (value.match(/[\d.]+/g) ?? []).map(Number);
+  const max = Math.max(r, g, b);
+  const delta = max - Math.min(r, g, b);
+  if (!delta) return -1;
+  const hue =
+    max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+  return (hue * 60 + 360) % 360;
+};
+
+test("[R-05] rich-text editor content is readable and keeps its formatting", async () => {
+  const page = await newPage("/r05-editor");
+  await settle(page);
+  const surface = await colorOf(page, "body", "backgroundColor");
+  const text = await colorOf(page, "#p1");
+  assert.ok(ratioOf(text, surface) >= 4.5, `editor text ${text} on ${surface}`);
+  const red = await colorOf(page, "#red");
+  assert.ok(Math.abs(hueOf(red) - hueOf("rgb(221, 0, 0)")) <= 20, `red text is ${red}`);
+  assert.ok(ratioOf(red, surface) >= 4.5, `red text ${red}`);
+  for (const id of ["#mk", "#cell"]) {
+    const background = await colorOf(page, id, "backgroundColor");
+    assert.notEqual(background, "rgba(0, 0, 0, 0)", `${id} background`);
+    assert.ok(ratioOf(await colorOf(page, id), background) >= 4.5, `${id} text on ${background}`);
+  }
+  assert.notEqual(await colorOf(page, "#lnk"), text, "links stay distinct");
+
+  // Content typed or pasted later, without any attribute being written.
+  await page.evaluate(() => {
+    document
+      .getElementById("ed")
+      .insertAdjacentHTML(
+        "beforeend",
+        '<p><span id="late" style="color: rgb(0, 0, 160)">late blue</span> <span id="ghost" style="color: transparent">ghost</span></p>',
+      );
+  });
+  await poll(
+    () => colorOf(page, "#late"),
+    (value) => ratioOf(value, surface) >= 4.5 && Math.abs(hueOf(value) - 240) <= 20,
+    { message: "late formatted text" },
+  );
+  assert.equal(await colorOf(page, "#ghost"), "rgba(0, 0, 0, 0)", "transparent text stays hidden");
+  const html = await page.evaluate(() => document.querySelector("#ed").innerHTML);
+  assert.ok(!html.includes("data-darkr") && !html.includes("--darkr"), html);
+});
