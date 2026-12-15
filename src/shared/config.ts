@@ -289,6 +289,22 @@ function migratePreferences(stored: Record<string, unknown>): Record<string, unk
   return current;
 }
 
+/**
+ * Whether `value` looks like a Darkr settings export: a known schema version and
+ * at least one of the two sections. Anything else (a package.json, an empty
+ * object) would normalise to defaults and silently erase the user's rules.
+ */
+export function isDarkrExport(value: unknown): value is Record<string, unknown> {
+  return (
+    isRecord(value) &&
+    typeof value.schemaVersion === "number" &&
+    Number.isInteger(value.schemaVersion) &&
+    value.schemaVersion >= 1 &&
+    value.schemaVersion <= CURRENT_SCHEMA_VERSION &&
+    (isRecord(value.defaults) || isRecord(value.sites))
+  );
+}
+
 export function normalizePreferences(input: unknown): DarkrPreferences {
   if (!isRecord(input)) {
     return cloneDefaultPreferences();
@@ -335,9 +351,23 @@ export function normalizePreferences(input: unknown): DarkrPreferences {
     }
   }
 
+  // "Original" is not a mode in schema 2 (a hand-edited or imported payload may
+  // still carry it): it is the master switch off, or Never for a site.
+  let enabled = typeof value.enabled === "boolean" ? value.enabled : true;
+  if (defaults.mode === "original") {
+    enabled = false;
+    defaults.mode = DEFAULT_THEME_CONFIG.mode;
+  }
+  for (const [host, rule] of Object.entries(sites)) {
+    if (rule.overrides?.mode === "original") {
+      const { mode: _original, ...rest } = rule.overrides;
+      sites[host] = { ...rule, policy: "block", overrides: rest };
+    }
+  }
+
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
-    enabled: typeof value.enabled === "boolean" ? value.enabled : true,
+    enabled,
     autoMode: isAutoMode(value.autoMode) ? value.autoMode : "globals",
     overrideNativeDark: value.overrideNativeDark === true,
     defaults,
