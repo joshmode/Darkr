@@ -212,3 +212,17 @@ test("[R-13] a Never rule on a frame's own host leaves only that frame alone", a
   await waitThemed(page, false);
   await waitThemed(frame, false);
 });
+
+test("[R-11] text over url() background images keeps readable colours", async () => {
+  const page = await newPage("/r11-bgimg");
+  await settle(page);
+  const image = "rgb(240, 238, 232)";
+  for (const id of ["#h", "#tp"]) {
+    const color = await colorOf(page, id);
+    assert.ok(ratioOf(color, image) >= 4.5, `${id} ${color} on the image`);
+  }
+  // A small icon image on a control is not a backdrop: the control is darkened.
+  const chev = await colorOf(page, "#chev", "backgroundColor");
+  assert.ok(luminanceOf(chev) < 0.1, `icon control is ${chev}`);
+  assert.ok(ratioOf(await colorOf(page, "#chev-text"), chev) >= 4.5);
+});

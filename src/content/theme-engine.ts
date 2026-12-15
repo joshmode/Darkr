@@ -173,6 +173,8 @@ interface InspectedElement {
     opacity: string;
     iconMask: boolean;
     blendMode: string;
+    /** A url() image that fills the box (cover/contain or repeated). */
+    imageFill: boolean;
   };
 }
 
@@ -289,6 +291,22 @@ function isIconMask(style: CSSStyleDeclaration): boolean {
   return small(style.width) && small(style.height);
 }
 
+/**
+ * A `url()` background that fills the element (a photo, a texture) paints
+ * colours Darkr cannot see. A small non-repeating one (an arrow on a select, a
+ * sprite) does not.
+ */
+function isImageFill(style: CSSStyleDeclaration): boolean {
+  if (!style.backgroundImage?.includes("url(")) {
+    return false;
+  }
+  const size = style.backgroundSize ?? "";
+  const repeat = style.backgroundRepeat ?? "";
+  return (
+    /cover|contain/.test(size) || /^(repeat|space|round)( (repeat|space|round))?$/.test(repeat)
+  );
+}
+
 function sampleStyle(style: CSSStyleDeclaration): InspectedElement["samples"] {
   return {
     background: style.backgroundColor,
@@ -305,6 +323,7 @@ function sampleStyle(style: CSSStyleDeclaration): InspectedElement["samples"] {
     opacity: style.opacity,
     iconMask: isIconMask(style),
     blendMode: style.mixBlendMode,
+    imageFill: isImageFill(style),
   };
 }
 
@@ -340,7 +359,8 @@ function samplesEqual(
     left.visibility === right.visibility &&
     left.opacity === right.opacity &&
     left.iconMask === right.iconMask &&
-    left.blendMode === right.blendMode
+    left.blendMode === right.blendMode &&
+    left.imageFill === right.imageFill
   );
 }
 
@@ -1319,7 +1339,11 @@ export class ThemeEngine {
   }
 
   private isRegionRoot(element: Element): boolean {
-    return this.pictures.has(element) || element.matches(VIEWER_SELECTOR);
+    return (
+      this.pictures.has(element) ||
+      element.matches(VIEWER_SELECTOR) ||
+      this.inspections.get(element)?.samples.imageFill === true
+    );
   }
 
   private isInsideRegion(element: Element): boolean {
