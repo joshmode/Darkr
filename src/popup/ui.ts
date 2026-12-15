@@ -10,6 +10,7 @@ import {
   setMasterEnabled,
   setSiteAppearance,
   setSiteNativeDarkOverride,
+  setSiteSkipFrames,
   toggleSiteEnabled,
 } from "../shared/config";
 import {
@@ -81,6 +82,9 @@ const view = {
     warmth: required<HTMLElement>("warmth-value"),
   } satisfies Record<SliderKey, HTMLElement>,
   pause: required<HTMLButtonElement>("pause"),
+  framesRow: required<HTMLElement>("frames-row"),
+  framesHint: required<HTMLElement>("frames-hint"),
+  framesToggle: required<HTMLButtonElement>("frames-toggle"),
   settings: required<HTMLButtonElement>("settings"),
   nativeDarkNotice: required<HTMLElement>("native-dark-notice"),
   nativeDarkCopy: required<HTMLElement>("native-dark-copy"),
@@ -270,6 +274,13 @@ function renderStatus(): void {
   view.pause.textContent = preferences.enabled
     ? t("popupPauseEverywhere", "Pause everywhere")
     : t("popupResume", "Resume everywhere");
+
+  const skipFrames = getSiteRule(preferences, app.hostname)?.skipFrames === true;
+  const showFrames = canChangePage && resolved.enabled;
+  view.framesRow.hidden = !showFrames;
+  view.framesHint.hidden = !showFrames;
+  view.framesToggle.setAttribute("aria-checked", String(skipFrames));
+  view.framesToggle.classList.toggle("is-on", skipFrames);
 
   // Collapse the appearance controls when they would do nothing.
   view.appearance.hidden = !canChangePage || !resolved.enabled;
@@ -485,6 +496,16 @@ view.siteToggle.addEventListener("click", async () => {
   const resolved = resolveCurrent(next);
   await sendPreview(resolved.enabled ? resolved.config : { ...next.defaults, mode: "original" });
   await savePreferences(browser.storage.local, next);
+  render();
+});
+
+view.framesToggle.addEventListener("click", async () => {
+  if (!browser || !app.preferences || !app.hostname || !app.tabReachable) {
+    return;
+  }
+  const skip = getSiteRule(app.preferences, app.hostname)?.skipFrames !== true;
+  app.preferences = setSiteSkipFrames(app.preferences, app.hostname, skip);
+  await savePreferences(browser.storage.local, app.preferences);
   render();
 });
 

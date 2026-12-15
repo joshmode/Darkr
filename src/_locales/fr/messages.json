@@ -976,5 +976,13 @@
   "popupNoEffectNativeDark": {
     "message": "Ce site garde son propre aspect sombre : les changements ne s'y verront pas.",
     "description": "Message shown by the extension UI."
+  },
+  "popupLeaveEmbeddedDocumentsAlone": {
+    "message": "Laisser les documents intégrés intacts",
+    "description": "Popup switch: skip theming embedded frames of this site."
+  },
+  "popupDocumentViewersAndPlayers": {
+    "message": "Les visionneuses de documents et lecteurs intégrés à ce site gardent leurs couleurs.",
+    "description": "Hint under the embedded-documents switch."
   }
 }
