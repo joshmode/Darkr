@@ -100,7 +100,9 @@ One rule belongs to the frame itself: a **Never** rule on a frame's own host
 leaves that frame alone wherever it is embedded. Setting `canvadocs.example` to
 Never keeps its viewer unthemed inside a themed learning-management page, while
 every other rule (Always, Automatic, overrides, native-dark choice) still comes
-from the site in the address bar. Frames without a network address of their own
+from the site in the address bar. The popup's **Leave embedded documents
+alone** switch does the same for every frame of the site you are on, without
+needing to know the viewer's host. Frames without a network address of their own
 (`about:blank`, `srcdoc`, `blob:`, `data:`) are covered too, so they match the
 page around them.
 
