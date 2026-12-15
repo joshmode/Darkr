@@ -12,12 +12,12 @@ const quote = (value: string): string =>
   `"${value.replace(/["\\]/g, "\\$&").replace(/[\n\r\f]/g, "\\a ")}"`;
 
 function compound(element: Element): string {
-  const escape = globalThis.CSS?.escape;
-  const classes = escape
-    ? Array.from(element.classList, (name) => `.${escape(name)}`).join("")
+  const cssEscape = globalThis.CSS?.escape;
+  const classes = cssEscape
+    ? Array.from(element.classList, (name) => `.${cssEscape(name)}`).join("")
     : "";
   const style = element.getAttribute("style");
-  const tag = escape ? escape(element.localName) : element.localName.replace(/[^\w-]/g, "");
+  const tag = cssEscape ? cssEscape(element.localName) : element.localName.replace(/[^\w-]/g, "");
   return `${tag || "*"}${classes}${style ? `[style=${quote(style)}]` : ""}`;
 }
 
