@@ -4,7 +4,7 @@ import { removeLegacyRootClasses } from "./takeover";
 import { MEDIA_SELECTOR, VIEWER_SELECTOR, pictureContainer } from "./regions";
 import { layoutLabels, outermostSvg } from "./svg";
 import { MAX_EDITOR_ELEMENTS, editorSelector } from "./editor-styles";
-import { type StateRule, collectStateRules } from "./state-rules";
+import { type StateRule, collectSheetStateRules } from "./state-rules";
 import {
   PAGE_SURFACE,
   Palette,
@@ -60,6 +60,7 @@ const RESAMPLE_ATTRIBUTES = new Set(["class", "aria-expanded", "aria-hidden", "d
 const ROOT_WATCHED_ATTRIBUTES = [ROOT_ATTRIBUTE, "class", "data-theme", "data-color-mode", "style"];
 /** Quiet time before native-dark detection reruns, and the longest it may be put off. */
 const REDETECT_DELAY_MS = 400;
+const STATE_RULE_LIMIT = 4000;
 const REDETECT_MAX_WAIT_MS = 1500;
 /** Inline properties of <html>/<body> that can change the page's own colours. */
 const ROOT_STYLE_PROPERTIES = ["background-color", "background", "color", "color-scheme"];
@@ -97,7 +98,7 @@ const MAX_ICON_SIZE = 96;
  */
 const LARGE_SUBTREE = 300;
 /** More colour changes than this within a second make an element "animated". */
-const ANIMATED_CHANGES = 10;
+const ANIMATED_CHANGES = 5;
 /** Flagged elements per batch up to which marks are lifted instead of the root switch. */
 const STRIP_LIMIT = 2500;
 /** Removed-node count after which detached bookkeeping is swept. */
@@ -627,6 +628,7 @@ export class ThemeEngine {
   private readonly rootStyleSnapshots = new WeakMap<Element, string>();
   private shadowSweepTimer: number | null = null;
   private stateRules: StateRule[] = [];
+  private stateSheets = new Map<CSSStyleSheet, { length: number; rules: StateRule[] }>();
   private stateScanTimer: number | null = null;
   private readonly onResourceLoad = (event: Event): void => {
     const target = event.target as Element | null;
@@ -970,6 +972,7 @@ export class ThemeEngine {
       this.stateScanTimer = null;
     }
     this.stateRules = [];
+    this.stateSheets = new Map();
     this.stopObserver();
     this.cancelScheduledWork();
     this.clearElements();
@@ -1180,38 +1183,96 @@ export class ThemeEngine {
       if (!tokens || this.state.config?.mode === "grayscale" || !this.style) {
         return;
       }
-      this.stateRules = collectStateRules(this.doc);
-      this.installStyle(tokens);
+      this.scanStateRules(tokens);
     }, STATE_SCAN_DELAY_MS);
   }
 
-  private stateCss(): string {
-    const out: string[] = [];
-    for (const rule of this.stateRules) {
-      const body: string[] = [];
-      let surface = PAGE_SURFACE;
-      if (rule.background) {
-        const entry = this.palette.quiet("s", rule.background);
-        body.push(`background-color: ${entry.value} !important;`);
-        surface = `e${entry.id}`;
+  /**
+   * Re-reads the page's sheets. A sheet already seen is reused as long as its
+   * rule count is unchanged, and when sheets were only added, only their rules
+   * are appended to Darkr's sheet instead of re-emitting everything.
+   */
+  private scanStateRules(tokens: ThemeTokens): void {
+    const seen = new Map<CSSStyleSheet, { length: number; rules: StateRule[] }>();
+    const added: StateRule[] = [];
+    let rewrite = false;
+    const all: StateRule[] = [];
+    for (const sheet of Array.from(this.doc.styleSheets)) {
+      if (this.style && sheet.ownerNode === this.style) {
+        continue;
       }
-      if (rule.text) {
-        body.push(`color: ${this.palette.quiet("t", rule.text, surface).value} !important;`);
+      let length = -1;
+      try {
+        length = sheet.cssRules.length;
+      } catch {
+        // Cross-origin: nothing to read.
       }
-      if (rule.border) {
-        body.push(
-          `border-color: ${this.palette.quiet("ba", rule.border, surface).value} !important;`,
-        );
+      const known = this.stateSheets.get(sheet);
+      if (known && known.length === length) {
+        seen.set(sheet, known);
+        all.push(...known.rules);
+        continue;
       }
-      const outside = `:not([${ELEMENT_ATTRIBUTE}~="${UNMAPPED_TOKEN}"] *)`;
-      const selector = rule.selectors
-        .map((part) => `${SEMANTIC_ROOT} ${part}${outside}`)
-        .join(", ");
-      const open = ["@media screen", ...rule.wrappers].map((wrapper) => `${wrapper} {`).join(" ");
-      const close = " }".repeat(rule.wrappers.length + 1);
-      out.push(`${open} ${selector} { ${body.join(" ")} }${close}`);
+      const rules = length < 0 ? [] : (collectSheetStateRules(sheet) ?? []);
+      seen.set(sheet, { length, rules });
+      all.push(...rules);
+      if (known) {
+        rewrite = true; // an existing sheet changed: its old rules must go
+      } else {
+        added.push(...rules);
+      }
     }
-    return out.join("\n");
+    for (const sheet of this.stateSheets.keys()) {
+      if (!seen.has(sheet)) {
+        rewrite = true; // a sheet was removed
+      }
+    }
+    this.stateSheets = seen;
+    this.stateRules = all.slice(0, STATE_RULE_LIMIT);
+    if (rewrite || !this.style) {
+      this.installStyle(tokens);
+      return;
+    }
+    for (const rule of added) {
+      if (this.stateRules.includes(rule)) {
+        this.insertRule(this.style, layered(this.stateRuleCss(rule)));
+      }
+    }
+  }
+
+  private stateCss(): string {
+    return this.stateRules.map((rule) => this.stateRuleCss(rule)).join("\n");
+  }
+
+  private stateRuleCss(rule: StateRule): string {
+    const body: string[] = [];
+    let surface = PAGE_SURFACE;
+    if (rule.background) {
+      const entry = this.palette.quiet("s", rule.background);
+      body.push(`background-color: ${entry.value} !important;`);
+      surface = `e${entry.id}`;
+    }
+    if (rule.text) {
+      body.push(`color: ${this.palette.quiet("t", rule.text, surface).value} !important;`);
+    }
+    if (rule.border) {
+      body.push(
+        `border-color: ${this.palette.quiet("ba", rule.border, surface).value} !important;`,
+      );
+    }
+    const outside = `:not([${ELEMENT_ATTRIBUTE}~="${UNMAPPED_TOKEN}"] *)`;
+    // A selector that starts at the root (`html.dark a:hover`) keeps its own
+    // root compound: it is merged with Darkr's, not placed under it.
+    const selector = rule.selectors
+      .map((part) =>
+        /^(?::root|html)(?![\w-])/.test(part)
+          ? `${SEMANTIC_ROOT}${part.replace(/^(?::root|html)/, "")}${outside}`
+          : `${SEMANTIC_ROOT} ${part}${outside}`,
+      )
+      .join(", ");
+    const open = ["@media screen", ...rule.wrappers].map((wrapper) => `${wrapper} {`).join(" ");
+    const close = " }".repeat(rule.wrappers.length + 1);
+    return `${open} ${selector} { ${body.join(" ")} }${close}`;
   }
 
   private paletteCss(scope: string): string {

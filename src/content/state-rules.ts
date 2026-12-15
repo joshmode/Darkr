@@ -76,18 +76,28 @@ function walk(rules: CSSRuleList, wrappers: string[], out: StateRule[]): void {
   }
 }
 
+/** The state rules of one sheet, or null when it cannot be read (cross-origin). */
+export function collectSheetStateRules(sheet: CSSStyleSheet): StateRule[] | null {
+  let rules: CSSRuleList;
+  try {
+    rules = sheet.cssRules;
+  } catch {
+    return null;
+  }
+  const out: StateRule[] = [];
+  walk(rules, [], out);
+  return out;
+}
+
 /** Collects state rules from every readable style sheet of the document. */
 export function collectStateRules(doc: Document, limit = 4000): StateRule[] {
   const out: StateRule[] = [];
   for (const sheet of Array.from(doc.styleSheets)) {
     if (sheet.ownerNode && (sheet.ownerNode as Element).id === "darkr-theme-styles") continue;
-    let rules: CSSRuleList;
-    try {
-      rules = sheet.cssRules;
-    } catch {
-      continue; // cross-origin sheet
+    const rules = collectSheetStateRules(sheet);
+    if (rules) {
+      out.push(...rules);
     }
-    walk(rules, [], out);
     if (out.length >= limit) break;
   }
   return out.slice(0, limit);
