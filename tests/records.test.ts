@@ -37,3 +37,19 @@ describe("ElementRecords", () => {
     expect(records.size).toBe(0);
   });
 });
+
+describe("palette specificity fallback", () => {
+  it("appends ID-weight selectors only when asked", async () => {
+    const { Palette } = await import("../src/content/palette");
+    const { buildThemeTokens } = await import("../src/shared/theme");
+    const { DEFAULT_THEME_CONFIG } = await import("../src/shared/types");
+    const tokens = buildThemeTokens(DEFAULT_THEME_CONFIG);
+    if (!tokens) throw new Error("tokens");
+    const palette = new Palette();
+    palette.setTokens(tokens);
+    palette.surface({ r: 255, g: 255, b: 255, a: 1 });
+    expect(palette.rules(":root")[0]).not.toContain(":not(#");
+    palette.boost = ":not(#\\#):not(#\\#)";
+    expect(palette.rules(":root")[0]).toContain('~="s0"]:not(#\\#):not(#\\#) {');
+  });
+});

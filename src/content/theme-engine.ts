@@ -691,6 +691,7 @@ export class ThemeEngine {
     this.doc = doc;
     this.win = win as IdleWindow;
     this.palette.onAdd = (entry) => this.appendPaletteRule(entry);
+    this.palette.boost = SUPPORTS_LAYERS ? "" : ":not(#\\#):not(#\\#)";
   }
 
   /** The CSS colour Darkr currently paints for one role of an element (tests/debugging). */
