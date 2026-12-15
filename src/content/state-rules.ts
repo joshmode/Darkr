@@ -102,3 +102,42 @@ export function collectStateRules(doc: Document, limit = 4000): StateRule[] {
   }
   return out.slice(0, limit);
 }
+
+const CURRENT_COLOR = /^currentcolor$/i;
+
+function walkPaint(rules: CSSRuleList, out: { fill: string[]; stroke: string[] }): void {
+  for (const rule of Array.from(rules)) {
+    if (rule.type === 1) {
+      const styleRule = rule as CSSStyleRule;
+      for (const property of ["fill", "stroke"] as const) {
+        if (CURRENT_COLOR.test(styleRule.style.getPropertyValue(property).trim())) {
+          out[property].push(
+            ...splitSelectors(styleRule.selectorText).filter(
+              (selector) => !selector.includes("::") && !STATE.test(selector),
+            ),
+          );
+        }
+      }
+    } else if ("cssRules" in rule && (rule as CSSGroupingRule).cssRules) {
+      walkPaint((rule as CSSGroupingRule).cssRules, out);
+    }
+  }
+}
+
+/**
+ * Selectors of readable rules that paint with `currentColor`
+ * (`.icon path { fill: currentColor }`), so such icons keep following the text
+ * colour instead of being frozen to one value.
+ */
+export function collectCurrentColorSelectors(doc: Document): { fill: string[]; stroke: string[] } {
+  const out = { fill: [] as string[], stroke: [] as string[] };
+  for (const sheet of Array.from(doc.styleSheets)) {
+    if (sheet.ownerNode && (sheet.ownerNode as Element).id === "darkr-theme-styles") continue;
+    try {
+      walkPaint(sheet.cssRules, out);
+    } catch {
+      // cross-origin sheet
+    }
+  }
+  return out;
+}
