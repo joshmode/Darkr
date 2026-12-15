@@ -180,7 +180,11 @@ if (!window.__DARKR_INSTANCE__?.alive()) {
     // wherever it is embedded (a PDF viewer on a document host, say).
     const ownHost = isTopFrame ? "" : hostnamePreferenceKey(location.hostname);
     const frameOptedOut = ownHost !== "" && matchSiteRule(preferences, ownHost)?.policy === "block";
-    const enabled = resolved.enabled && !forcedColorsQuery?.matches && !frameOptedOut;
+    // A site can also ask for its embedded frames to be left alone.
+    const frameSkipped =
+      !isTopFrame && matchSiteRule(preferences, topHostname)?.skipFrames === true;
+    const enabled =
+      resolved.enabled && !forcedColorsQuery?.matches && !frameOptedOut && !frameSkipped;
     themingAllowed = enabled;
     reportState(enabled ? "on" : resolved.policy === "block" ? "off-site" : "paused");
     if (enabled) {

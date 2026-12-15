@@ -185,6 +185,20 @@ body {
   cursor: pointer;
 }
 
+.frames-row {
+  padding: 0 4px;
+}
+
+.frames-row label {
+  color: var(--ui-text);
+  font-size: 13px;
+}
+
+.frames-hint {
+  margin-top: -6px;
+  padding: 0 4px;
+}
+
 .mode-footnote {
   margin: 12px 0 0;
   color: var(--ui-text-secondary);

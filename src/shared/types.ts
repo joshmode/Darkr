@@ -31,6 +31,8 @@ export interface SiteRule {
   overrideNativeDark?: boolean;
   /** Also apply this rule to subdomains that have no rule of their own. */
   includeSubdomains?: boolean;
+  /** Leave embedded frames (document viewers, players) of this site unthemed. */
+  skipFrames?: boolean;
 }
 
 /**

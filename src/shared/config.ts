@@ -145,6 +145,30 @@ function baseRule(preferences: DarkrPreferences, host: string): SiteRule | undef
   return copy;
 }
 
+/** Sets or clears "leave embedded frames alone" for a site (creating the rule if needed). */
+export function setSiteSkipFrames(
+  preferences: DarkrPreferences,
+  hostname: string,
+  skip: boolean,
+): DarkrPreferences {
+  const host = hostnamePreferenceKey(hostname);
+  if (!host) {
+    return preferences;
+  }
+  const existing = getSiteRule(preferences, host);
+  return withRule(
+    preferences,
+    host,
+    composeRule(
+      existing?.policy ?? "auto",
+      existing?.overrides,
+      existing?.overrideNativeDark,
+      existing?.includeSubdomains,
+      skip,
+    ),
+  );
+}
+
 /** Sets or clears the "include subdomains" flag of an existing rule. */
 export function setSiteIncludeSubdomains(
   preferences: DarkrPreferences,
@@ -178,14 +202,16 @@ function composeRule(
   overrides: DomainPreferences | undefined,
   overrideNativeDark: boolean | undefined,
   includeSubdomains?: boolean,
+  skipFrames?: boolean,
 ): SiteRule | null {
   const hasOverrides = overrides !== undefined && Object.keys(overrides).length > 0;
-  if (policy === "auto" && !hasOverrides && overrideNativeDark === undefined) {
+  if (policy === "auto" && !hasOverrides && overrideNativeDark === undefined && !skipFrames) {
     return null;
   }
   return {
     policy,
     ...(includeSubdomains ? { includeSubdomains: true } : {}),
+    ...(skipFrames ? { skipFrames: true } : {}),
     ...(hasOverrides ? { overrides } : {}),
     ...(overrideNativeDark !== undefined ? { overrideNativeDark } : {}),
   };
@@ -374,6 +400,7 @@ export function normalizePreferences(input: unknown): DarkrPreferences {
           ? rawConfig.overrideNativeDark
           : undefined,
         rawConfig.includeSubdomains === true,
+        rawConfig.skipFrames === true,
       );
       if (rule) {
         sites[host] = rule;
@@ -502,6 +529,7 @@ export function setSiteAppearance(
       overrides,
       existing?.overrideNativeDark,
       existing?.includeSubdomains,
+      existing?.skipFrames,
     ),
   );
 }
@@ -519,7 +547,13 @@ export function clearSiteAppearance(
   return withRule(
     preferences,
     host,
-    composeRule(rule.policy, undefined, rule.overrideNativeDark, rule.includeSubdomains),
+    composeRule(
+      rule.policy,
+      undefined,
+      rule.overrideNativeDark,
+      rule.includeSubdomains,
+      rule.skipFrames,
+    ),
   );
 }
 
@@ -549,6 +583,7 @@ export function setSitePolicy(
       existing?.overrides,
       existing?.overrideNativeDark,
       existing?.includeSubdomains,
+      existing?.skipFrames,
     ),
   );
 }
@@ -595,6 +630,7 @@ export function setSiteNativeDarkOverride(
       existing?.overrides,
       stored,
       existing?.includeSubdomains,
+      existing?.skipFrames,
     ),
   );
 }

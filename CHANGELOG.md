@@ -25,7 +25,8 @@
   repeated native-dark detection (R-08, R-09, R-17); no flash of unthemed cards
   after DOMContentLoaded (R-10).
 - Text over `url()` background images keeps the author's colours (R-11).
-- A **Never** rule on a frame's own host leaves that frame alone (R-13).
+- A **Never** rule on a frame's own host leaves that frame alone, and the popup has a "Leave embedded documents alone" switch that skips every embedded frame of the current site (R-13).
+- Pages with their own `url()` background on `<body>`/`<html>` keep their colours (R-11); browsers without cascade layers outrank ID-selector `!important` author rules by selector weight (R-06).
 - Importing a file that is not a Darkr export is refused (R-14).
 - Colour-animating pages cannot grow the style sheet without bound (R-16).
 - The popup shows and edits inherited subdomain rules and keeps their policy

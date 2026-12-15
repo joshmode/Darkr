@@ -12,6 +12,7 @@ import {
   setGlobalNativeDarkOverride,
   setMasterEnabled,
   setSiteIncludeSubdomains,
+  setSiteSkipFrames,
   setSiteNativeDarkOverride,
   setSitePolicy,
   themeConfigToOverrides,
@@ -271,5 +272,20 @@ describe("include subdomains", () => {
       true,
     );
     expect(resolveAppearance(preferences, "10.0.0.1").policy).toBe("auto");
+  });
+});
+
+describe("skip embedded frames", () => {
+  it("is kept by every other edit and survives normalisation", () => {
+    let preferences = setSiteSkipFrames(normalizePreferences({}), "lms.example", true);
+    expect(preferences.sites["lms.example"]).toEqual({ policy: "auto", skipFrames: true });
+    preferences = setSitePolicy(preferences, "lms.example", "allow");
+    preferences = setSiteIncludeSubdomains(preferences, "lms.example", true);
+    expect(preferences.sites["lms.example"]?.skipFrames).toBe(true);
+    const reloaded = normalizePreferences(JSON.parse(JSON.stringify(preferences)));
+    expect(reloaded.sites["lms.example"]?.skipFrames).toBe(true);
+    expect(
+      setSiteSkipFrames(reloaded, "lms.example", false).sites["lms.example"]?.skipFrames,
+    ).toBeUndefined();
   });
 });

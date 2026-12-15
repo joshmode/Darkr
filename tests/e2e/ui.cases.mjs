@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
-import { assert, env, newPage, poll, settle, test, waitThemed } from "./harness.mjs";
+import { assert, env, isThemed, newPage, poll, settle, test, waitThemed } from "./harness.mjs";
 
 const HOST = "127.0.0.1";
 const storedPreferences = () =>
@@ -201,4 +201,25 @@ test("accessibility: settings page has no axe violations", async () => {
 test("accessibility: welcome page has no axe violations", async () => {
   const welcome = await openStubbed("welcome.html");
   assert.deepEqual(await axeViolations(welcome), []);
+});
+
+test("popup: 'Leave embedded documents alone' keeps frames unthemed while the page stays themed", async () => {
+  const src = `${env.altOrigin}/e02-text`;
+  const page = await newPage(`/e03-top?src=${encodeURIComponent(src)}`);
+  await settle(page);
+  const frame = await poll(
+    () => page.frames().find((f) => new URL(f.url()).hostname === "localhost"),
+    Boolean,
+    { message: "viewer frame" },
+  );
+  await settle(frame);
+  const popup = await openPopupFor(page);
+  await popup.click("#frames-toggle");
+  await poll(storedPreferences, (p) => p?.sites?.[HOST]?.skipFrames === true, {
+    message: "stored",
+  });
+  await waitThemed(frame, false);
+  assert.equal(await isThemed(page), true, "top page stays themed");
+  await popup.click("#frames-toggle");
+  await waitThemed(frame, true);
 });
