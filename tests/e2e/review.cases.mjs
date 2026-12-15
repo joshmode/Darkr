@@ -256,3 +256,37 @@ test("[R-16] a page that animates colours cannot grow the style sheet without bo
   const text = await colorOf(page, "#hero p");
   assert.ok(luminanceOf(text) > 0.1 || ratioOf(text, "rgb(255, 255, 255)") >= 1, "still readable");
 });
+
+test("[R-20] hover rules that start at the root work, and new sheets only append", async () => {
+  const page = await newPage("/r20-state");
+  await settle(page);
+  await poll(
+    () => page.evaluate(() => document.getElementById("darkr-theme-styles").sheet.cssRules.length),
+    (count) => count > 3,
+    { message: "state rules to be scanned" },
+  );
+  await page.hover("#btn");
+  const btn = await colorOf(page, "#btn", "backgroundColor");
+  assert.ok(luminanceOf(btn) < 0.2, `html.theme .btn:hover is ${btn}`);
+  await page.hover("#row");
+  const row = await colorOf(page, "#row", "backgroundColor");
+  assert.ok(luminanceOf(row) < 0.2, `:root .row:hover is ${row}`);
+
+  await page.evaluate(() => {
+    window.__sheet = document.getElementById("darkr-theme-styles").sheet;
+    const style = document.createElement("style");
+    style.textContent = ".late:hover { background: #ffe0e0; color: #600; }";
+    document.head.append(style);
+  });
+  await page.waitForTimeout(700);
+  await page.hover("#late");
+  const late = await colorOf(page, "#late", "backgroundColor");
+  assert.ok(luminanceOf(late) < 0.2, `late rule is ${late}`);
+  assert.equal(
+    await page.evaluate(
+      () => document.getElementById("darkr-theme-styles").sheet === window.__sheet,
+    ),
+    true,
+    "the existing sheet was not rewritten",
+  );
+});
