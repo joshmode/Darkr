@@ -6,6 +6,7 @@ import {
   assert,
   colorOf,
   env,
+  isThemed,
   luminanceOf,
   newPage,
   poll,
@@ -13,6 +14,7 @@ import {
   setPreferences,
   settle,
   test,
+  waitThemed,
 } from "./harness.mjs";
 
 const pseudoColor = (page, selector, pseudo, property) =>
@@ -192,4 +194,21 @@ test("[R-14] importing a file that is not a Darkr export changes nothing", async
     { message: "import error" },
   );
   assert.deepEqual(await stored(), before);
+});
+
+test("[R-13] a Never rule on a frame's own host leaves only that frame alone", async () => {
+  const src = `${env.altOrigin}/e02-text`;
+  const page = await newPage(`/e03-top?src=${encodeURIComponent(src)}`);
+  await settle(page);
+  const frameByHost = () => page.frames().find((f) => new URL(f.url()).hostname === "localhost");
+  const frame = await poll(frameByHost, Boolean, { message: "embedded frame" });
+  await settle(frame);
+  await setPreferences({}, { localhost: { policy: "block" } });
+  await waitThemed(frame, false);
+  assert.equal(await isThemed(page), true, "the top page is still themed");
+  // Other rules still come from the top site: an Always rule on the frame's host
+  // does not theme it when the top site is off.
+  await setPreferences({}, { localhost: { policy: "allow" }, "127.0.0.1": { policy: "block" } });
+  await waitThemed(page, false);
+  await waitThemed(frame, false);
 });
