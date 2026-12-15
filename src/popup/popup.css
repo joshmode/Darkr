@@ -159,7 +159,8 @@ body {
 
 .scope-control button:disabled {
   color: var(--ui-text-tertiary);
-  cursor: default;
+  cursor: not-allowed;
+  text-decoration: line-through;
 }
 
 .scope-note {

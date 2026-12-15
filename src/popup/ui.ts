@@ -282,7 +282,16 @@ function renderStatus(): void {
     button.classList.toggle("is-selected", active);
     button.setAttribute("aria-checked", String(active));
     button.tabIndex = active ? 0 : -1;
-    button.disabled = customised && button.dataset.scope === "all";
+    const locked = customised && button.dataset.scope === "all";
+    button.disabled = locked;
+    if (locked) {
+      button.title = t(
+        "popupScopeLocked",
+        "This site has its own settings. Reset them to change every site.",
+      );
+    } else {
+      button.removeAttribute("title");
+    }
   }
   const via = customisingHost();
   view.scopeNote.textContent = customised
@@ -293,6 +302,16 @@ function renderStatus(): void {
       ? t("popupScopeSite", "Changes apply to this site only.")
       : t("popupScopeAll", "Changes apply to every site.");
   view.reset.hidden = !customised;
+  const noEffect =
+    Boolean(app.pageStatus?.nativeDark) &&
+    !resolved.overrideNativeDark &&
+    currentConfig()?.mode !== "grayscale";
+  if (noEffect) {
+    view.scopeNote.textContent = t(
+      "popupNoEffectNativeDark",
+      "This site keeps its own dark look, so changes here will not show on it.",
+    );
+  }
 
   if (app.pageStatus?.nativeDark) {
     const grayscale = currentConfig()?.mode === "grayscale";
