@@ -1,6 +1,7 @@
 import {
   canIncludeSubdomains,
   clearAllSiteAppearances,
+  isDarkrExport,
   removeSiteRule,
   normalizePreferences,
   normalizeThemeConfig,
@@ -526,8 +527,8 @@ importFile.addEventListener("change", async () => {
   }
   try {
     const parsed: unknown = JSON.parse(await file.text());
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      throw new Error("not an object");
+    if (!isDarkrExport(parsed)) {
+      throw new Error("not a Darkr export");
     }
     const previous = preferences;
     preferences = normalizePreferences(parsed);

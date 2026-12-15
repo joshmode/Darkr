@@ -3,6 +3,7 @@ import {
   clearAllSiteAppearances,
   clearSiteAppearance,
   hostnamePreferenceKey,
+  isDarkrExport,
   normalizeHostname,
   normalizePreferences,
   normalizeThemeConfig,
@@ -151,5 +152,28 @@ describe("migration from v1 when Original was the default (R-07)", () => {
       sites: { "a.example": { policy: "auto", overrides: { mode: "sepia" } } },
     });
     expect(preferences.sites["a.example"]?.policy).toBe("auto");
+  });
+});
+
+describe("import guard (R-14)", () => {
+  it("accepts exports and rejects other JSON", () => {
+    expect(isDarkrExport(normalizePreferences({}))).toBe(true);
+    expect(isDarkrExport({ schemaVersion: 1, sites: {} })).toBe(true);
+    expect(isDarkrExport({ name: "package", version: "1.0.0" })).toBe(false);
+    expect(isDarkrExport({ schemaVersion: 2 })).toBe(false);
+    expect(isDarkrExport({ schemaVersion: 9, sites: {} })).toBe(false);
+    expect(isDarkrExport([])).toBe(false);
+    expect(isDarkrExport(null)).toBe(false);
+  });
+
+  it("turns Original in a v2 payload into off / Never instead of enabled-but-unthemed", () => {
+    const preferences = normalizePreferences({
+      schemaVersion: 2,
+      defaults: { mode: "original" },
+      sites: { "a.example": { policy: "auto", overrides: { mode: "original", warmth: 20 } } },
+    });
+    expect(preferences.enabled).toBe(false);
+    expect(preferences.defaults.mode).toBe("dark");
+    expect(preferences.sites["a.example"]).toEqual({ policy: "block", overrides: { warmth: 20 } });
   });
 });

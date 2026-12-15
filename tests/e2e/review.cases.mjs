@@ -1,5 +1,19 @@
 // Regression cases for the production-readiness review (R-02 … R-26).
-import { assert, colorOf, luminanceOf, newPage, poll, ratioOf, settle, test } from "./harness.mjs";
+import { writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  assert,
+  colorOf,
+  env,
+  luminanceOf,
+  newPage,
+  poll,
+  ratioOf,
+  setPreferences,
+  settle,
+  test,
+} from "./harness.mjs";
 
 const pseudoColor = (page, selector, pseudo, property) =>
   page.evaluate(
@@ -157,4 +171,25 @@ test("[R-06] author !important rules with an ID selector do not beat the theme",
     const color = await colorOf(page, text);
     assert.ok(ratioOf(color, background) >= 4.5, `${text} ${color} on ${surface} ${background}`);
   }
+});
+
+test("[R-14] importing a file that is not a Darkr export changes nothing", async () => {
+  const stored = () =>
+    env.worker.evaluate(
+      async (key) => (await chrome.storage.local.get(key))[key],
+      "darkr.preferences.v1",
+    );
+  await setPreferences({ schemaVersion: 2 }, { "keep.example": { policy: "block" } });
+  const before = await stored();
+  const settings = await env.context.newPage();
+  await settings.goto(`chrome-extension://${env.extensionId}/options.html`);
+  const file = join(tmpdir(), "darkr-not-an-export.json");
+  await writeFile(file, JSON.stringify({ name: "x", version: "1.0.0" }));
+  await settings.setInputFiles("#import-file", file);
+  await poll(
+    () => settings.locator("#data-message").innerText(),
+    (text) => text.includes("not a Darkr"),
+    { message: "import error" },
+  );
+  assert.deepEqual(await stored(), before);
 });
