@@ -104,18 +104,45 @@ export function canIncludeSubdomains(host: string): boolean {
  * are addresses (IPv4, IPv6) have no parents.
  */
 export function matchSiteRule(preferences: DarkrPreferences, host: string): SiteRule | undefined {
-  const exact = getSiteRule(preferences, host);
-  if (exact || host.startsWith("[") || /^[\d.]+$/.test(host)) {
-    return exact;
+  const matched = matchSiteRuleHost(preferences, host);
+  return matched === undefined ? undefined : getSiteRule(preferences, matched);
+}
+
+/** The hostname whose rule governs `host` (itself, or a parent that includes subdomains). */
+export function matchSiteRuleHost(preferences: DarkrPreferences, host: string): string | undefined {
+  if (getSiteRule(preferences, host)) {
+    return host;
+  }
+  if (host.startsWith("[") || /^[\d.]+$/.test(host)) {
+    return undefined;
   }
   const labels = host.split(".");
   for (let start = 1; start < labels.length - 1; start += 1) {
-    const rule = getSiteRule(preferences, labels.slice(start).join("."));
-    if (rule?.includeSubdomains && canIncludeSubdomains(labels.slice(start).join("."))) {
-      return rule;
+    const parent = labels.slice(start).join(".");
+    const rule = getSiteRule(preferences, parent);
+    if (rule?.includeSubdomains && canIncludeSubdomains(parent)) {
+      return parent;
     }
   }
   return undefined;
+}
+
+/**
+ * The rule a new exact rule for `host` starts from: its own, or the policy and
+ * overrides it currently inherits (so choosing "This site" never silently
+ * replaces an inherited Always or Never).
+ */
+function baseRule(preferences: DarkrPreferences, host: string): SiteRule | undefined {
+  const exact = getSiteRule(preferences, host);
+  if (exact) {
+    return exact;
+  }
+  const inherited = matchSiteRule(preferences, host);
+  if (!inherited) {
+    return undefined;
+  }
+  const { includeSubdomains: _inherited, ...copy } = inherited;
+  return copy;
 }
 
 /** Sets or clears the "include subdomains" flag of an existing rule. */
@@ -456,7 +483,7 @@ export function setSiteAppearance(
   if (!host) {
     return preferences;
   }
-  const existing = getSiteRule(preferences, host);
+  const existing = baseRule(preferences, host);
   const overrides =
     config.mode === "original"
       ? { mode: "original" as const }
@@ -510,7 +537,7 @@ export function setSitePolicy(
   if (!host) {
     return preferences;
   }
-  const existing = getSiteRule(preferences, host);
+  const existing = baseRule(preferences, host);
   return withRule(
     preferences,
     host,
@@ -555,7 +582,7 @@ export function setSiteNativeDarkOverride(
   if (!host) {
     return preferences;
   }
-  const existing = getSiteRule(preferences, host);
+  const existing = baseRule(preferences, host);
   const stored = override === preferences.overrideNativeDark ? undefined : override;
   return withRule(
     preferences,
