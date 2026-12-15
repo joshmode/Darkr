@@ -3,6 +3,7 @@ import { ElementRecords } from "./records";
 import { removeLegacyRootClasses } from "./takeover";
 import { MEDIA_SELECTOR, VIEWER_SELECTOR, pictureContainer } from "./regions";
 import { layoutLabels, outermostSvg } from "./svg";
+import { MAX_EDITOR_ELEMENTS, editorSelector } from "./editor-styles";
 import { type StateRule, collectStateRules } from "./state-rules";
 import {
   PAGE_SURFACE,
@@ -175,6 +176,13 @@ interface InspectedElement {
   };
 }
 
+/** Colours restated for one kind of element inside editable content. */
+interface EditorRule {
+  text: PaletteEntry | "transparent" | "link" | null;
+  background: PaletteEntry | null;
+  border: PaletteEntry | null;
+}
+
 interface PseudoSample {
   background: Rgba | null;
   mask: Rgba | null;
@@ -253,6 +261,15 @@ function isInsideEditable(element: Element): boolean {
   }
   const root = element.closest(EDITABLE_SELECTOR);
   return root !== null && root !== element;
+}
+
+/** The outermost editable element around `element` (or itself). */
+function editableRoot(element: Element): Element | null {
+  let root = element.closest(EDITABLE_SELECTOR);
+  for (let next = root; next; next = next.parentElement?.closest(EDITABLE_SELECTOR) ?? null) {
+    root = next;
+  }
+  return root ?? (element.ownerDocument.designMode === "on" ? element.ownerDocument.body : null);
 }
 
 function isProtectedEditor(element: Element): boolean {
@@ -537,6 +554,9 @@ export class ThemeEngine {
   /** Inspected elements whose author colors must be re-read before styling. */
   private readonly resampleQueue = new Set<Element>();
   private readonly containerSignatures = new WeakMap<Element, string>();
+  /** Rules for editor content by selector; null when nothing needs restating. */
+  private readonly editorRules = new Map<string, EditorRule | null>();
+  private readonly dirtyEditors = new Set<Element>();
   /** Containers found to be pictures (see regions.ts). */
   private pictures = new WeakSet<Element>();
   /** Which shape each SVG label sits on, and which shapes carry one. */
@@ -1048,7 +1068,7 @@ export class ThemeEngine {
       this.style.setAttribute(IGNORE_ATTRIBUTE, "");
       (this.doc.head ?? this.doc.documentElement).append(this.style);
     }
-    this.style.textContent = `${buildDocumentCss(tokens)}${this.paletteCss(SEMANTIC_ROOT)}\n${this.stateCss()}`;
+    this.style.textContent = `${buildDocumentCss(tokens)}${this.paletteCss(SEMANTIC_ROOT)}\n${this.editorCss()}\n${this.stateCss()}`;
     for (const style of this.shadowStyles.values()) {
       style.textContent = buildShadowCss() + this.paletteCss(":host");
     }
@@ -1336,6 +1356,7 @@ export class ThemeEngine {
       }
     }
     if (batch.length === 0) {
+      this.sampleEditors();
       return;
     }
 
@@ -1394,8 +1415,129 @@ export class ThemeEngine {
         if (element.shadowRoot) {
           this.attachShadowStyle(element.shadowRoot);
         }
+        if (element.matches(EDITABLE_SELECTOR)) {
+          this.dirtyEditors.add(element);
+        }
       }
     }
+    this.sampleEditors();
+  }
+
+  private sampleEditors(): void {
+    if (this.dirtyEditors.size === 0) {
+      return;
+    }
+    const roots = [...this.dirtyEditors].filter((root) => root.isConnected);
+    this.dirtyEditors.clear();
+    // Only look-alikes not seen before cost a style read.
+    const unseen: { element: Element; root: Element; selector: string }[] = [];
+    for (const root of roots) {
+      const elements = root.querySelectorAll("*");
+      const count = Math.min(elements.length, MAX_EDITOR_ELEMENTS);
+      for (let index = 0; index < count; index += 1) {
+        const element = elements[index]!;
+        const selector = editorSelector(element, root);
+        if (!this.editorRules.has(selector)) {
+          this.editorRules.set(selector, null);
+          unseen.push({ element, root, selector });
+        }
+      }
+    }
+    if (unseen.length === 0) {
+      return;
+    }
+    const added = this.readAuthorStyles(() =>
+      unseen.map(({ element, root, selector }) => ({
+        selector,
+        rule: this.readEditorRule(element, root),
+      })),
+    );
+    for (const { selector, rule } of added) {
+      if (rule) {
+        this.editorRules.set(selector, rule);
+        if (this.style) {
+          this.insertRule(this.style, this.editorRuleCss(selector, rule));
+        }
+      }
+    }
+  }
+
+  /** Call with Darkr's rules off. */
+  private readEditorRule(element: Element, root: Element): EditorRule | null {
+    if (element.hasAttribute(IGNORE_ATTRIBUTE) || isSkippedElement(element)) {
+      return null;
+    }
+    const style = getComputedStyle(element);
+    const own = opaqueColor(style.backgroundColor);
+    const background = own ? this.palette.quiet("s", own) : null;
+    // The surface under the text: this element's, an ancestor's inside the
+    // editor, or the editor's own.
+    let surface: SurfaceRef = background ? `e${background.id}` : PAGE_SURFACE;
+    if (!background) {
+      let found: Rgba | null = null;
+      for (let node = element.parentElement; node && node !== root; node = node.parentElement) {
+        found = opaqueColor(getComputedStyle(node).backgroundColor);
+        if (found) {
+          break;
+        }
+      }
+      surface = found
+        ? `e${this.palette.quiet("s", found).id}`
+        : (this.inspections.get(root)?.surface ?? this.resolveParentSurface(root)).ref;
+    }
+    const color = parseColorOrNull(style.color);
+    const inherited = element.parentElement ? getComputedStyle(element.parentElement).color : "";
+    let text: EditorRule["text"] = null;
+    if (color && (background || style.color !== inherited)) {
+      if (!isPainted(color)) {
+        text = "transparent";
+      } else if (UA_LINK_COLORS.has(rgbKey(color)) && element.matches("a[href]")) {
+        text = "link";
+      } else {
+        text = this.palette.quiet("t", color, surface);
+      }
+    }
+    const borderColor = hasBorderStyle(style.borderTopStyle)
+      ? inspectableColor(style.borderTopColor)
+      : null;
+    const border = borderColor ? this.palette.quiet("ba", borderColor, surface) : null;
+    return text || background || border ? { text, background, border } : null;
+  }
+
+  private editorRuleCss(selector: string, rule: EditorRule): string {
+    const body: string[] = [];
+    if (rule.background) {
+      body.push(`background-color: ${rule.background.value} !important;`);
+    }
+    if (rule.text) {
+      const value =
+        rule.text === "link"
+          ? "var(--darkr-link)"
+          : rule.text === "transparent"
+            ? "transparent"
+            : rule.text.value;
+      body.push(`color: ${value} !important;`);
+    }
+    if (rule.border) {
+      body.push(`border-color: ${rule.border.value} !important;`);
+    }
+    // One prefix for contenteditable regions, one for designMode documents.
+    const prefixes = [
+      `${SEMANTIC_ROOT} :is(${EDITABLE_SELECTOR})`,
+      `${SEMANTIC_ROOT}[${DESIGN_MODE_ATTRIBUTE}] body`,
+    ];
+    const selectors = prefixes.map((prefix) => `${prefix} ${selector}`).join(", ");
+    return `@media screen { ${selectors} { ${body.join(" ")} } }`;
+  }
+
+  private editorCss(): string {
+    const out: string[] = [];
+    for (const [selector, rule] of this.editorRules) {
+      if (rule) {
+        out.push(this.editorRuleCss(selector, rule));
+      }
+    }
+    return out.join("\n");
   }
 
   /** Single-element convenience for mutation handlers. */
@@ -1417,6 +1559,10 @@ export class ThemeEngine {
       if (this.inspections.has(element)) {
         this.cleanupElement(element);
         this.inspections.delete(element);
+      }
+      const root = editableRoot(element);
+      if (root) {
+        this.dirtyEditors.add(root);
       }
       return false;
     }
@@ -1681,7 +1827,10 @@ export class ThemeEngine {
     }
 
     let mappedText: Rgb | null = null;
-    if (inspection.text && inspection.hasDirectText && !isProtectedEditor(element)) {
+    // An editable root carries the text colour its content inherits, whether or
+    // not it has text of its own yet.
+    const bearsText = inspection.hasDirectText || element.matches(EDITABLE_SELECTOR);
+    if (inspection.text && bearsText && !isProtectedEditor(element)) {
       if (!element.matches(SKIP_TEXT_INSIDE)) {
         const key = rgbKey(inspection.text);
         const isUaLink = UA_LINK_COLORS.has(key) || UA_VISITED_COLORS.has(key);
@@ -2103,6 +2252,8 @@ export class ThemeEngine {
     this.resampleQueue.clear();
     this.pendingMedia.clear();
     this.pictures = new WeakSet();
+    this.editorRules.clear();
+    this.dirtyEditors.clear();
     this.drawings = new WeakMap();
     this.labelUnder = new WeakMap();
     this.labelledShapes = new WeakSet();
