@@ -66,7 +66,10 @@ function backgroundForDarkness(value: number): Rgb {
       return interpolateHex(start.color, end.color, amount);
     }
   }
-  return hexToRgb(DARK_BACKGROUND_ANCHORS.at(-1)?.color ?? "#a4a5aa") ?? rgb(164, 165, 170);
+  return (
+    hexToRgb(DARK_BACKGROUND_ANCHORS[DARK_BACKGROUND_ANCHORS.length - 1]?.color ?? "#a4a5aa") ??
+    rgb(164, 165, 170)
+  );
 }
 
 function primaryContrastForSetting(value: number): number {
