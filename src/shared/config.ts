@@ -42,10 +42,6 @@ export function isSitePolicy(value: unknown): value is SitePolicy {
 }
 
 /**
- * Looks up a site rule by own key only. Hostnames such as "constructor" are
- * valid and must not resolve to Object.prototype members.
- */
-/**
  * Registrable-domain guard for "include subdomains". Without a public suffix
  * list, this rejects single labels, the common two-level country suffixes
  * (co.uk, com.au, …) and well-known shared hosting suffixes, so a rule can
@@ -155,7 +151,9 @@ export function setSiteSkipFrames(
   if (!host) {
     return preferences;
   }
-  const existing = getSiteRule(preferences, host);
+  // Start from what the site inherits, like every other per-site edit, so an
+  // exact rule never silently drops a parent's Always/Never or appearance.
+  const existing = baseRule(preferences, host);
   return withRule(
     preferences,
     host,
@@ -186,6 +184,10 @@ export function setSiteIncludeSubdomains(
   } as SiteRule);
 }
 
+/**
+ * Looks up a site rule by own key only. Hostnames such as "constructor" are
+ * valid and must not resolve to Object.prototype members.
+ */
 export function getSiteRule(preferences: DarkrPreferences, host: string): SiteRule | undefined {
   // Own keys only ("constructor" is a valid hostname). Object.hasOwn needs Safari 15.4.
   return Object.getOwnPropertyDescriptor(preferences.sites, host)
@@ -589,10 +591,6 @@ export function setSitePolicy(
 }
 
 /**
- * Chooses whether one site is themed over its own dark appearance. Passing
- * the global value stores nothing, so the site keeps following the global.
- */
-/**
  * Flips Darkr on or off for one site. Off is the "Never" policy. On prefers
  * "Automatic" and falls back to "Always" when pausing or the system appearance
  * would otherwise keep the site unthemed.
@@ -611,6 +609,10 @@ export function toggleSiteEnabled(
     : setSitePolicy(preferences, hostname, "allow");
 }
 
+/**
+ * Chooses whether one site is themed over its own dark appearance. Passing
+ * the global value stores nothing, so the site keeps following the global.
+ */
 export function setSiteNativeDarkOverride(
   preferences: DarkrPreferences,
   hostname: string,

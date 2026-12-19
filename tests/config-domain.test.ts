@@ -288,4 +288,19 @@ describe("skip embedded frames", () => {
       setSiteSkipFrames(reloaded, "lms.example", false).sites["lms.example"]?.skipFrames,
     ).toBeUndefined();
   });
+
+  it("keeps what a subdomain inherits when it gets its own rule", () => {
+    let preferences = setSiteAppearance(
+      setSitePolicy(normalizePreferences({}), "example.com", "allow"),
+      "example.com",
+      { ...DEFAULT_THEME_CONFIG, mode: "sepia" },
+    );
+    preferences = setSiteIncludeSubdomains(preferences, "example.com", true);
+    preferences = setSiteSkipFrames(preferences, "lms.example.com", true);
+    const resolved = resolveAppearance({ ...preferences, enabled: false }, "lms.example.com");
+    expect(resolved.policy).toBe("allow");
+    expect(resolved.enabled).toBe(true);
+    expect(resolved.config.mode).toBe("sepia");
+    expect(preferences.sites["lms.example.com"]?.skipFrames).toBe(true);
+  });
 });
