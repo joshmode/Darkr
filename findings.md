@@ -7,7 +7,7 @@ Reviewed at commit `15d2a9f` (17 Nov 2026). Scope: everything under `src/`, `tes
 - Severity: **P0** breaks the core promise on ordinary pages · **P1** visible breakage on common patterns, or data leaving the page altered · **P2** robustness, performance, UX friction · **P3** cleanup.
 - Evidence: **[repro]** means I loaded the built extension in headless Chromium against a small fixture page and measured the result. **[code]** means it follows from reading the source and was not run.
 
-**Status.** A third review (L-01 to L-06, December 2026) is at the end of this file. Every finding in sections 3 and 4 and the release gaps in section 5 is addressed on this branch; see each entry for its commit. A second, production-readiness review (R-01 to R-26) was done afterwards; its fixes are listed in CHANGELOG.md under 2.1.0. Not exercised, because they need accounts or a real browser profile: signed-in apps such as web mail, the browser's real print preview, Incognito, and Safari (see docs/TESTING.md and docs/SAFARI-HANDOFF.md). The Spanish and French strings are machine-drafted.
+**Status.** A third review (L-01 to L-07, December 2026) is at the end of this file. Every finding in sections 3 and 4 and the release gaps in section 5 is addressed on this branch; see each entry for its commit. A second, production-readiness review (R-01 to R-26) was done afterwards; its fixes are listed in CHANGELOG.md under 2.1.0. Not exercised, because they need accounts or a real browser profile: signed-in apps such as web mail, the browser's real print preview, Incognito, and Safari (see docs/TESTING.md and docs/SAFARI-HANDOFF.md). The Spanish and French strings are machine-drafted.
 
 Baseline: `npm run check` passes (typecheck, 87 unit tests, package, manifest checks). I did not run `npm run test:e2e` or `test:perf`. Nothing in the repo was changed apart from adding this file and `HANDBOOK.md`.
 
@@ -261,6 +261,8 @@ Reviewed at `be62cab`. `npm run check` (typecheck, Biome, unit tests, package, m
 **L-05 · P2 · Alt+Shift+D could not turn a site on while the system was light [code, unit test].** With Automatic following the system appearance, the service worker assumed a dark system and toggled between Never and Automatic, both unthemed. **Fixed:** it asks the tab's content script for the system appearance (`ContentStatus.systemDark`).
 
 **L-06 · P2 · Internationalised hostnames could not be added in Settings [code, unit test].** `bücher.de` was rejected although the browser reports it as `xn--bcher-kva.de`. **Fixed:** non-ASCII input is converted through the URL parser (`hostFromSiteInput`).
+
+**L-07 · P1 · Cloned content was mapped twice [verified in CI and a unit test].** An element copied with `cloneNode` (or markup a framework reuses) arrives carrying Darkr's `data-darkr` tokens. Because the engine had never inspected it, it read the element's colours with those tokens still applied, took Darkr's mapped colour for the author's and mapped it again: a cloned card's text came out `#d7d7d7` instead of `#bbbbbb`, and muted text lost its hierarchy. The `[E-14] late elements` browser test caught this intermittently. **Fixed:** stale tokens are removed from never-inspected elements before they are read.
 
 **Also updated:** the E-06 and E-15 statuses above (tasks B3 and B4 were already done), and two misplaced doc comments.
 
