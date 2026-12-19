@@ -253,6 +253,28 @@ export function normalizeHostname(hostname: string): string {
 }
 
 /**
+ * The hostname typed into Settings' "Add site" box. Accepts a bare hostname,
+ * a pasted URL, or an internationalised name (bücher.de), which the browser
+ * reports in its ASCII form (xn--bcher-kva.de), so it is converted the same
+ * way. A bare `host:port` is returned as typed so the caller can explain that
+ * rules match hostnames only.
+ */
+export function hostFromSiteInput(value: string): string {
+  const trimmed = value.trim();
+  const hasScheme = /^[a-z][a-z\d+.-]*:\/\//i.test(trimmed);
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: matches any non-ASCII character
+  const nonAscii = /[^\u0000-\u007f]/.test(trimmed);
+  if (!/[/?#@]/.test(trimmed) && !hasScheme && !nonAscii) {
+    return trimmed;
+  }
+  try {
+    return new URL(hasScheme ? trimmed : `https://${trimmed}`).hostname;
+  } catch {
+    return trimmed;
+  }
+}
+
+/**
  * Exact-host matching is intentional. A setting for example.com does not leak
  * to docs.example.com or to unrelated subdomains. The leading `www.` alias is
  * normalized so www.example.com and example.com share one preference.

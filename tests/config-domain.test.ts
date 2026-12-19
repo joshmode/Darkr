@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canIncludeSubdomains,
+  hostFromSiteInput,
   hostnamePreferenceKey,
   normalizeHostname,
   normalizePreferences,
@@ -302,5 +303,22 @@ describe("skip embedded frames", () => {
     expect(resolved.enabled).toBe(true);
     expect(resolved.config.mode).toBe("sepia");
     expect(preferences.sites["lms.example.com"]?.skipFrames).toBe(true);
+  });
+});
+
+describe("hostnames typed into Settings", () => {
+  it("accepts internationalised names in the form the browser reports", () => {
+    const host = hostFromSiteInput("bücher.de");
+    expect(host).toBe("xn--bcher-kva.de");
+    expect(hostnamePreferenceKey(host)).toBe("xn--bcher-kva.de");
+    expect(hostFromSiteInput("https://www.bücher.de/katalog?x=1")).toBe("www.xn--bcher-kva.de");
+  });
+
+  it("takes the host from pasted URLs and leaves bare hosts alone", () => {
+    expect(hostFromSiteInput("  example.com ")).toBe("example.com");
+    expect(hostFromSiteInput("https://docs.example.com/a/b#c")).toBe("docs.example.com");
+    expect(hostFromSiteInput("example.com/path")).toBe("example.com");
+    // Kept as typed so Settings can say that ports are not part of a rule.
+    expect(hostFromSiteInput("example.com:8080")).toBe("example.com:8080");
   });
 });
