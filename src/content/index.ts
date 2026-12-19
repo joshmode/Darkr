@@ -268,6 +268,7 @@ if (!window.__DARKR_INSTANCE__?.alive()) {
         semanticActive: engine.status.semanticActive,
         nativeDark: engine.status.nativeDark,
         active: engine.status.active,
+        systemDark: isSystemDark(),
       };
       sendResponse(status);
       return false;
