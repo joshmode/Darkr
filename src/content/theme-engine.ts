@@ -1144,16 +1144,30 @@ export class ThemeEngine {
     this.scheduleBatchWork();
   }
 
-  /** Reattach work after Safari restores a page from the back/forward cache. */
+  /**
+   * Reattach work after the browser restores a page from the back/forward
+   * cache. suspend() disconnected every observer; a refresh that re-reads the
+   * page in place does not reconnect them, so do it here.
+   */
   resume(): void {
-    if (
-      !this.state.config ||
-      this.state.config.mode === "original" ||
-      (this.state.nativeDark && !this.state.overrideNativeDark)
-    ) {
+    if (this.abandoned || !this.state.config || !this.state.tokens) {
       return;
     }
-    this.refresh();
+    if (!(this.state.nativeDark && !this.state.overrideNativeDark)) {
+      this.refresh();
+    }
+    if (!this.state.tokens) {
+      return;
+    }
+    // A natively dark page is still watched, so a later switch to light is seen.
+    this.ensureRootObserver();
+    const standingDown = this.state.nativeDark && !this.state.overrideNativeDark;
+    if (!standingDown && this.state.config?.mode !== "grayscale") {
+      this.ensureObserver();
+      for (const root of this.shadowStyles.keys()) {
+        this.observeShadowRoot(root);
+      }
+    }
   }
 
   /**

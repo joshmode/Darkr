@@ -239,6 +239,28 @@ describe("ThemeEngine", () => {
     expect(document.querySelector("#darkr-theme-styles")).not.toBeNull();
   });
 
+  it("watches the page again after a BFCache restore", async () => {
+    loadFixture("article");
+    engine.apply(config({ mode: "dark" }));
+    engine.flush();
+    engine.suspend();
+    engine.resume();
+    engine.flush();
+    // New content after the restore is still themed...
+    const added = document.createElement("div");
+    added.id = "late";
+    added.setAttribute("style", "background:#ffffff");
+    added.textContent = "Arrived after restore";
+    document.body.append(added);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    engine.flush();
+    expect(hasRole(added, "s")).toBe(true);
+    // ...and page code removing the style sheet is still healed.
+    document.querySelector("#darkr-theme-styles")?.remove();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(document.querySelector("#darkr-theme-styles")).not.toBeNull();
+  });
+
   it("uses true black for the OLED endpoint without losing controls", () => {
     loadFixture("article");
     engine.apply(config({ mode: "dark", darkBackground: 0 }));
