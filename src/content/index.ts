@@ -362,7 +362,11 @@ if (!window.__DARKR_INSTANCE__?.alive()) {
     }
     livePreviewTimer = window.setTimeout(() => {
       livePreviewTimer = null;
-      applyConfig(config);
+      // Preferences may have paused Darkr or turned the site off since the
+      // preview arrived; a late preview must not theme the page again.
+      if (themingAllowed && !orphaned) {
+        applyConfig(config);
+      }
     }, 28);
   }
 }
