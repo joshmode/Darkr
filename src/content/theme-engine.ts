@@ -1464,12 +1464,6 @@ export class ThemeEngine {
   }
 
   /**
-   * Moves queued elements inside (or near) the viewport to the front, so a
-   * long page restored at a scroll position is themed where the user is
-   * looking before the rest. Only coarse containers (two levels under body)
-   * are measured, so the cost does not grow with the element count.
-   */
-  /**
    * Elements in or near the viewport, found top-down so that clipped content
    * (a menu cut off by `overflow: hidden`, a collapsed list) does not count as
    * visible. At most VIEWPORT_SCAN_LIMIT boxes are measured; the rest are
@@ -1522,6 +1516,11 @@ export class ThemeEngine {
     return near.size > body.children.length ? near : null;
   }
 
+  /**
+   * Moves queued elements inside (or near) the viewport to the front, so a
+   * long page restored at a scroll position is themed where the user is
+   * looking before the rest.
+   */
   private prioritiseViewport(minimum = INITIAL_ELEMENT_BUDGET): void {
     if (this.queuedElements.size < minimum) {
       return;
