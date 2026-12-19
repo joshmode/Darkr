@@ -1,6 +1,7 @@
 import {
   clearSiteAppearance,
   getSiteRule,
+  matchSiteRule,
   matchSiteRuleHost,
   hostnamePreferenceKey,
   normalizePreferences,
@@ -275,7 +276,8 @@ function renderStatus(): void {
     ? t("popupPauseEverywhere", "Pause everywhere")
     : t("popupResume", "Resume everywhere");
 
-  const skipFrames = getSiteRule(preferences, app.hostname)?.skipFrames === true;
+  // Inherited from a parent rule that includes subdomains, as the page applies it.
+  const skipFrames = matchSiteRule(preferences, app.hostname)?.skipFrames === true;
   const showFrames = canChangePage && resolved.enabled;
   view.framesRow.hidden = !showFrames;
   view.framesHint.hidden = !showFrames;
@@ -503,7 +505,7 @@ view.framesToggle.addEventListener("click", async () => {
   if (!browser || !app.preferences || !app.hostname || !app.tabReachable) {
     return;
   }
-  const skip = getSiteRule(app.preferences, app.hostname)?.skipFrames !== true;
+  const skip = matchSiteRule(app.preferences, app.hostname)?.skipFrames !== true;
   app.preferences = setSiteSkipFrames(app.preferences, app.hostname, skip);
   await savePreferences(browser.storage.local, app.preferences);
   render();
