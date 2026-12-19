@@ -13,6 +13,7 @@ import {
   setMasterEnabled,
   setSiteIncludeSubdomains,
   setSitePolicy,
+  hostFromSiteInput,
 } from "../shared/config";
 import { getBrowserApi } from "../shared/extension-api";
 import { localizeDocument, t } from "../shared/i18n";
@@ -408,25 +409,12 @@ clearSites.addEventListener("click", () => {
 });
 
 /** Accepts a bare hostname or a pasted address such as https://example.com/a. */
-function hostFromInput(value: string): string {
-  const trimmed = value.trim();
-  if (!/[/?#@]/.test(trimmed) && !/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)) {
-    return trimmed;
-  }
-  try {
-    return new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
-      .hostname;
-  } catch {
-    return trimmed;
-  }
-}
-
 siteForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!preferences) {
     return;
   }
-  const host = hostFromInput(siteHostname.value);
+  const host = hostFromSiteInput(siteHostname.value);
   const fail = (message: string): void => {
     siteHostname.setAttribute("aria-invalid", "true");
     siteError.textContent = message;
