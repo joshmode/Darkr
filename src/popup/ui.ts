@@ -20,8 +20,8 @@ import {
   hostnameFromUrl,
 } from "../shared/extension-api";
 import {
-  loadPreferences,
   preferencesFromStorageChange,
+  readPreferences,
   type StorageAreaLike,
   savePreferences as writePreferences,
 } from "../shared/preferences";
@@ -585,9 +585,20 @@ async function initialize(): Promise<void> {
   }
 
   const [preferences, tab] = await Promise.all([
-    loadPreferences(browser.storage.local),
+    // A failed read must not show defaults: the first change would save them
+    // over every stored rule. Leave the controls inert and say so instead.
+    readPreferences(browser.storage.local).catch(() => null),
     getActiveTab(browser),
   ]);
+  if (!preferences) {
+    view.siteToggle.disabled = true;
+    view.appearance.hidden = true;
+    view.hostStatus.textContent = t(
+      "loadError",
+      "Couldn’t load your settings. Close and reopen to try again.",
+    );
+    return;
+  }
   app.preferences = preferences;
   app.hostname = hostnamePreferenceKey(hostnameFromUrl(tab?.url));
   app.tabId = tab?.id;
