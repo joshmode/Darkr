@@ -2,8 +2,8 @@ import { hostnamePreferenceKey, setMasterEnabled, toggleSiteEnabled } from "../s
 import { hostnameFromUrl, type PageState } from "../shared/extension-api";
 import { t } from "../shared/i18n";
 import {
-  loadPreferences,
   needsOnboarding,
+  readPreferences,
   type StorageAreaLike,
   savePreferences,
 } from "../shared/preferences";
@@ -111,7 +111,14 @@ async function runCommand(command: string): Promise<void> {
   if (!api) {
     return;
   }
-  const preferences = await loadPreferences(api.storage.local);
+  // A failed read must not fall back to defaults here: saving the toggled
+  // defaults would wipe every stored site rule.
+  let preferences: Awaited<ReturnType<typeof readPreferences>>;
+  try {
+    preferences = await readPreferences(api.storage.local);
+  } catch {
+    return;
+  }
   if (command === "toggle-everywhere") {
     await savePreferences(api.storage.local, setMasterEnabled(preferences, !preferences.enabled));
     return;

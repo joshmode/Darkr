@@ -639,6 +639,10 @@
     "message": "Alto",
     "description": "Message shown by the extension UI."
   },
+  "loadError": {
+    "message": "No se pudieron cargar tus ajustes. Cierra y vuelve a abrir para intentarlo de nuevo.",
+    "description": "Shown in the popup and settings page when stored settings cannot be read; nothing is saved."
+  },
   "popupSaveError": {
     "message": "No se pudieron guardar los ajustes",
     "description": "Message shown by the extension UI."

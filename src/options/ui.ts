@@ -18,8 +18,8 @@ import { getBrowserApi } from "../shared/extension-api";
 import { localizeDocument, t } from "../shared/i18n";
 import {
   completeOnboarding,
-  loadPreferences,
   needsOnboarding,
+  readPreferences,
   savePreferences,
 } from "../shared/preferences";
 import {
@@ -462,7 +462,18 @@ async function initialize(): Promise<void> {
     );
     return;
   }
-  preferences = await loadPreferences(browser.storage.local);
+  try {
+    preferences = await readPreferences(browser.storage.local);
+  } catch {
+    // Showing defaults here would let the first change save them over every
+    // stored rule, so the page stays inert instead.
+    extensionStatus.setAttribute("data-error", "");
+    extensionStatus.lastElementChild!.textContent = t(
+      "loadError",
+      "Couldn’t load your settings. Close and reopen to try again.",
+    );
+    return;
+  }
   onboardingCard.hidden = !(await needsOnboarding(browser.storage.local));
   lastSerializedPreferences = JSON.stringify(preferences);
   const version = browser.runtime.getManifest().version;
