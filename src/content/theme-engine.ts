@@ -1944,7 +1944,16 @@ export class ThemeEngine {
       }
       return false;
     }
-    return this.inspections.has(element) || !isSkippedElement(element);
+    if (this.inspections.has(element)) {
+      return true;
+    }
+    // Marks on an element the engine has never inspected were copied with it
+    // (cloneNode, a framework reusing rendered markup). Reading through them
+    // would take Darkr's mapped colours for the author's and map them twice.
+    if (element.hasAttribute(ELEMENT_ATTRIBUTE)) {
+      element.removeAttribute(ELEMENT_ATTRIBUTE);
+    }
+    return !isSkippedElement(element);
   }
 
   /**

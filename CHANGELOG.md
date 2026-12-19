@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-### Fixed (lead review, L-01 to L-06 in findings.md)
+### Fixed (lead review, L-01 to L-07 in findings.md)
 - Going back to a page restored from the back/forward cache keeps theming new
   content and heals a removed style sheet (L-01).
 - A failed storage read no longer lets the shortcut, popup or settings page
@@ -15,6 +15,8 @@
 - The Alt+Shift+D shortcut turns a site on while the system appearance is light
   and Darkr follows it (L-05).
 - Settings accepts internationalised hostnames such as bücher.de (L-06).
+- Content cloned from a themed part of the page is read from the author's
+  colours, not re-mapped from Darkr's (L-07).
 
 ## 2.1.0 - 2026-12-15
 

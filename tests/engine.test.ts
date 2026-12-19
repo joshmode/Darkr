@@ -261,6 +261,27 @@ describe("ThemeEngine", () => {
     expect(document.querySelector("#darkr-theme-styles")).not.toBeNull();
   });
 
+  it("re-reads cloned content instead of trusting the marks it was copied with", async () => {
+    document.head.innerHTML =
+      "<style>body{background:#f4f4f4;color:#111}.card{background:#fff}.muted{color:#666}</style>";
+    document.body.innerHTML =
+      '<div class="card"><p id="para">Primary</p><p id="muted" class="muted">Muted</p></div>';
+    engine.apply(config({ mode: "dark" }));
+    engine.flush();
+    const clone = document.querySelector(".card")!.cloneNode(true) as Element;
+    for (const element of clone.querySelectorAll("[id]")) {
+      element.id = `late-${element.id}`;
+    }
+    document.body.append(clone);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    engine.flush();
+    for (const id of ["para", "muted"]) {
+      expect(engine.paletteValue(document.getElementById(`late-${id}`)!, "t")).toBe(
+        engine.paletteValue(document.getElementById(id)!, "t"),
+      );
+    }
+  });
+
   it("uses true black for the OLED endpoint without losing controls", () => {
     loadFixture("article");
     engine.apply(config({ mode: "dark", darkBackground: 0 }));
