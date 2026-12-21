@@ -13,13 +13,14 @@ import {
   setMasterEnabled,
   setSiteIncludeSubdomains,
   setSitePolicy,
+  hostFromSiteInput,
 } from "../shared/config";
 import { getBrowserApi } from "../shared/extension-api";
 import { localizeDocument, t } from "../shared/i18n";
 import {
   completeOnboarding,
-  loadPreferences,
   needsOnboarding,
+  readPreferences,
   savePreferences,
 } from "../shared/preferences";
 import {
@@ -408,25 +409,12 @@ clearSites.addEventListener("click", () => {
 });
 
 /** Accepts a bare hostname or a pasted address such as https://example.com/a. */
-function hostFromInput(value: string): string {
-  const trimmed = value.trim();
-  if (!/[/?#@]/.test(trimmed) && !/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed)) {
-    return trimmed;
-  }
-  try {
-    return new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
-      .hostname;
-  } catch {
-    return trimmed;
-  }
-}
-
 siteForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!preferences) {
     return;
   }
-  const host = hostFromInput(siteHostname.value);
+  const host = hostFromSiteInput(siteHostname.value);
   const fail = (message: string): void => {
     siteHostname.setAttribute("aria-invalid", "true");
     siteError.textContent = message;
@@ -462,7 +450,18 @@ async function initialize(): Promise<void> {
     );
     return;
   }
-  preferences = await loadPreferences(browser.storage.local);
+  try {
+    preferences = await readPreferences(browser.storage.local);
+  } catch {
+    // Showing defaults here would let the first change save them over every
+    // stored rule, so the page stays inert instead.
+    extensionStatus.setAttribute("data-error", "");
+    extensionStatus.lastElementChild!.textContent = t(
+      "loadError",
+      "Couldn’t load your settings. Close and reopen to try again.",
+    );
+    return;
+  }
   onboardingCard.hidden = !(await needsOnboarding(browser.storage.local));
   lastSerializedPreferences = JSON.stringify(preferences);
   const version = browser.runtime.getManifest().version;

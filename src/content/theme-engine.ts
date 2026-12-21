@@ -1144,16 +1144,30 @@ export class ThemeEngine {
     this.scheduleBatchWork();
   }
 
-  /** Reattach work after Safari restores a page from the back/forward cache. */
+  /**
+   * Reattach work after the browser restores a page from the back/forward
+   * cache. suspend() disconnected every observer; a refresh that re-reads the
+   * page in place does not reconnect them, so do it here.
+   */
   resume(): void {
-    if (
-      !this.state.config ||
-      this.state.config.mode === "original" ||
-      (this.state.nativeDark && !this.state.overrideNativeDark)
-    ) {
+    if (this.abandoned || !this.state.config || !this.state.tokens) {
       return;
     }
-    this.refresh();
+    if (!(this.state.nativeDark && !this.state.overrideNativeDark)) {
+      this.refresh();
+    }
+    if (!this.state.tokens) {
+      return;
+    }
+    // A natively dark page is still watched, so a later switch to light is seen.
+    this.ensureRootObserver();
+    const standingDown = this.state.nativeDark && !this.state.overrideNativeDark;
+    if (!standingDown && this.state.config?.mode !== "grayscale") {
+      this.ensureObserver();
+      for (const root of this.shadowStyles.keys()) {
+        this.observeShadowRoot(root);
+      }
+    }
   }
 
   /**
@@ -1450,12 +1464,6 @@ export class ThemeEngine {
   }
 
   /**
-   * Moves queued elements inside (or near) the viewport to the front, so a
-   * long page restored at a scroll position is themed where the user is
-   * looking before the rest. Only coarse containers (two levels under body)
-   * are measured, so the cost does not grow with the element count.
-   */
-  /**
    * Elements in or near the viewport, found top-down so that clipped content
    * (a menu cut off by `overflow: hidden`, a collapsed list) does not count as
    * visible. At most VIEWPORT_SCAN_LIMIT boxes are measured; the rest are
@@ -1508,6 +1516,11 @@ export class ThemeEngine {
     return near.size > body.children.length ? near : null;
   }
 
+  /**
+   * Moves queued elements inside (or near) the viewport to the front, so a
+   * long page restored at a scroll position is themed where the user is
+   * looking before the rest.
+   */
   private prioritiseViewport(minimum = INITIAL_ELEMENT_BUDGET): void {
     if (this.queuedElements.size < minimum) {
       return;
@@ -1931,7 +1944,16 @@ export class ThemeEngine {
       }
       return false;
     }
-    return this.inspections.has(element) || !isSkippedElement(element);
+    if (this.inspections.has(element)) {
+      return true;
+    }
+    // Marks on an element the engine has never inspected were copied with it
+    // (cloneNode, a framework reusing rendered markup). Reading through them
+    // would take Darkr's mapped colours for the author's and map them twice.
+    if (element.hasAttribute(ELEMENT_ATTRIBUTE)) {
+      element.removeAttribute(ELEMENT_ATTRIBUTE);
+    }
+    return !isSkippedElement(element);
   }
 
   /**

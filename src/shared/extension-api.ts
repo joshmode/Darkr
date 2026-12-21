@@ -24,6 +24,8 @@ export interface ContentStatus {
   active: boolean;
   semanticActive: boolean;
   nativeDark: boolean;
+  /** Whether the page's system appearance is dark (absent from older scripts). */
+  systemDark?: boolean;
 }
 
 export interface BrowserApi {

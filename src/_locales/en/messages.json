@@ -639,6 +639,10 @@
     "message": "High",
     "description": "Message shown by the extension UI."
   },
+  "loadError": {
+    "message": "Couldn’t load your settings. Close and reopen to try again.",
+    "description": "Shown in the popup and settings page when stored settings cannot be read; nothing is saved."
+  },
   "popupSaveError": {
     "message": "Couldn’t save settings",
     "description": "Message shown by the extension UI."

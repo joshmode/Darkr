@@ -639,6 +639,10 @@
     "message": "Élevé",
     "description": "Message shown by the extension UI."
   },
+  "loadError": {
+    "message": "Impossible de charger vos réglages. Fermez puis rouvrez pour réessayer.",
+    "description": "Shown in the popup and settings page when stored settings cannot be read; nothing is saved."
+  },
   "popupSaveError": {
     "message": "Impossible d'enregistrer les réglages",
     "description": "Message shown by the extension UI."

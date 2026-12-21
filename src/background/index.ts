@@ -2,8 +2,8 @@ import { hostnamePreferenceKey, setMasterEnabled, toggleSiteEnabled } from "../s
 import { hostnameFromUrl, type PageState } from "../shared/extension-api";
 import { t } from "../shared/i18n";
 import {
-  loadPreferences,
   needsOnboarding,
+  readPreferences,
   type StorageAreaLike,
   savePreferences,
 } from "../shared/preferences";
@@ -35,6 +35,7 @@ interface BackgroundApi {
   };
   tabs?: {
     create?(properties: { url: string }): Promise<unknown>;
+    sendMessage?(tabId: number, message: unknown): Promise<unknown>;
     query(query: {
       active?: boolean;
       currentWindow?: boolean;
@@ -107,11 +108,33 @@ async function injectIntoOpenTabs(): Promise<void> {
   );
 }
 
+/** The system appearance as the tab's content script sees it; dark when unknown. */
+async function tabSystemDark(tabId: number | undefined): Promise<boolean> {
+  if (tabId === undefined || !api?.tabs?.sendMessage) {
+    return true;
+  }
+  try {
+    const status = (await api.tabs.sendMessage(tabId, { type: "darkr:get-status" })) as
+      | { systemDark?: unknown }
+      | undefined;
+    return typeof status?.systemDark === "boolean" ? status.systemDark : true;
+  } catch {
+    return true;
+  }
+}
+
 async function runCommand(command: string): Promise<void> {
   if (!api) {
     return;
   }
-  const preferences = await loadPreferences(api.storage.local);
+  // A failed read must not fall back to defaults here: saving the toggled
+  // defaults would wipe every stored site rule.
+  let preferences: Awaited<ReturnType<typeof readPreferences>>;
+  try {
+    preferences = await readPreferences(api.storage.local);
+  } catch {
+    return;
+  }
   if (command === "toggle-everywhere") {
     await savePreferences(api.storage.local, setMasterEnabled(preferences, !preferences.enabled));
     return;
@@ -122,9 +145,10 @@ async function runCommand(command: string): Promise<void> {
     if (!host) {
       return;
     }
-    const environment = { systemDark: true };
-    // Same rule as the popup's switch; the system appearance is unknown here,
-    // so "Automatic" is judged as if the system were dark.
+    // Same rule as the popup's switch. A service worker cannot read the
+    // system appearance, so ask the page; if it cannot answer, judge
+    // "Automatic" as if the system were dark.
+    const environment = { systemDark: await tabSystemDark(tab?.id) };
     await savePreferences(api.storage.local, toggleSiteEnabled(preferences, host, environment));
   }
 }

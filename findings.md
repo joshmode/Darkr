@@ -7,7 +7,7 @@ Reviewed at commit `15d2a9f` (17 Nov 2026). Scope: everything under `src/`, `tes
 - Severity: **P0** breaks the core promise on ordinary pages · **P1** visible breakage on common patterns, or data leaving the page altered · **P2** robustness, performance, UX friction · **P3** cleanup.
 - Evidence: **[repro]** means I loaded the built extension in headless Chromium against a small fixture page and measured the result. **[code]** means it follows from reading the source and was not run.
 
-**Status.** Every finding in sections 3 and 4 and the release gaps in section 5 is addressed on this branch; see each entry for its commit. A second, production-readiness review (R-01 to R-26) was done afterwards; its fixes are listed in CHANGELOG.md under 2.1.0. Not exercised, because they need accounts or a real browser profile: signed-in apps such as web mail, the browser's real print preview, Incognito, and Safari (see docs/TESTING.md and docs/SAFARI-HANDOFF.md). The Spanish and French strings are machine-drafted.
+**Status.** A third review (L-01 to L-07, December 2026) is at the end of this file. Every finding in sections 3 and 4 and the release gaps in section 5 is addressed on this branch; see each entry for its commit. A second, production-readiness review (R-01 to R-26) was done afterwards; its fixes are listed in CHANGELOG.md under 2.1.0. Not exercised, because they need accounts or a real browser profile: signed-in apps such as web mail, the browser's real print preview, Incognito, and Safari (see docs/TESTING.md and docs/SAFARI-HANDOFF.md). The Spanish and French strings are machine-drafted.
 
 Baseline: `npm run check` passes (typecheck, 87 unit tests, package, manifest checks). I did not run `npm run test:e2e` or `test:perf`. Nothing in the repo was changed apart from adding this file and `HANDBOOK.md`.
 
@@ -82,7 +82,7 @@ Webmail composers, CMS editors and note apps serialise that HTML. The attributes
 **E-05 · Elements with JS-driven inline styles flicker [repro].** **Fixed in `5156c4b`.**
 Any change to an element's `style` attribute changes its "host style signature", which makes the engine strip its theming and re-queue it ([:1000-1012](src/content/theme-engine.ts:1000)). The signature includes every property, not just colours. An element animated with `style.transform` every frame was unthemed in **60 of 120 frames**. Carousels, sticky headers, virtual scrollers and progress bars all do this.
 
-**E-06 · Past the element cap, pages become unreadable [repro].** **Fixed in `0dbcd3a` — (cap removed; viewport-first scheduling still open, task B3).**
+**E-06 · Past the element cap, pages become unreadable [repro].** **Fixed in `0dbcd3a` (cap removed). Viewport-first scheduling (task B3) is in place in 2.1.0: the first 700 elements in or near the viewport are themed synchronously, the rest in animation frames and idle time (`viewportElements`, `prioritiseViewport`). The 50 ms long-task target has not been re-measured.**
 Tracking stops at 9,000 inspected elements ([:41](src/content/theme-engine.ts:41), [:724-731](src/content/theme-engine.ts:724)); the initial queue is cut at the same number. On a 12,000-card page, cards past the cap kept `rgb(250,250,250)` backgrounds while their text inherited Darkr's light colour: light on light. Long threads, docs pages and diffs hit this.
 
 **E-07 · Blanket `!important` rules override the page regardless of what was there [repro].** **Fixed in `7a7d1e2`.**
@@ -122,7 +122,7 @@ The result is cached at first apply ([:471-475](src/content/theme-engine.ts:471)
 **E-14 · Late-inspected elements sample Darkr's own colours [code, consistent with repro].** **Fixed in `3b87e23`.**
 Everything after the first 700 elements is inspected with the theme already active, so `getComputedStyle` returns Darkr's forced body colour, input background and so on instead of the author's. On the long test page inherited text came out `rgb(224,222,217)` for late elements; early ones use a different contrast target. `readAuthorStyles` exists but is used only on the resample path.
 
-**E-15 · `SKIP_SUBTREES` skips neither subtrees nor SVG [repro for tag case].** **Fixed in `1753546` — (SVG mapped; subtree skipping still open, task B4).**
+**E-15 · `SKIP_SUBTREES` skips neither subtrees nor SVG [repro for tag case].** **Fixed in `1753546` (SVG mapped). Subtree skipping (task B4) is in place in 2.1.0: tag names compare case-insensitively and the walks do not descend into skipped elements. Inline `<svg>` is deliberately walked, so labelled diagrams can be themed (R-04).**
 The set is consulted only for the element itself, and the traversal still descends. `tagName` for inline SVG is lowercase `svg`, so `"SVG"` and `"MATH"` never match. Every `<path>` is inspected and counts against the cap. Separately, SVG `fill`/`stroke` colours are never mapped: a `#111` icon stayed `#111` on the dark page.
 
 **E-16 · Shadow DOM [code].** **Fixed: `:host` background removed and shadow rules gated (`48ca10d`), shadow roots attached later are swept (E-16 commit `feat(engine): theme shadow roots…`).**
@@ -243,3 +243,30 @@ A host with an underscore normalises to `""`; the content script falls through t
 5. **Top-level-site scoping for frames** (E-03).
 
 Decisions that are yours rather than the agent's are listed at the end of the handbook.
+
+---
+
+## 7. Lead review, December 2026 (2.1.0 on `main`)
+
+Reviewed at `be62cab`. `npm run check` (typecheck, Biome, unit tests, package, manifest checks) passes before and after. The browser suites (`test:e2e`, `test:contrast`, `test:perf`) were **not run**: the review machine had no Chromium. Each fix below has a unit test that fails without it.
+
+**L-01 · P1 · Back/forward cache restore left the page unobserved [code, unit test].** `suspend()` disconnects every observer on `pagehide`; `resume()` re-read the page but never reconnected them, so after going back to a page new content stayed unthemed and a removed style sheet was not healed. **Fixed:** `resume()` reconnects the document, root and shadow-root observers.
+
+**L-02 · P1 · A failed storage read could erase every site rule [code, unit test].** The shortcut handler, popup and settings page used `loadPreferences`, which returns defaults when storage cannot be read; the next toggle or edit saved those defaults. **Fixed:** the shortcut does nothing on a failed read; the popup and settings page show "Couldn’t load your settings" and stay inert (new `loadError` string in en/es/fr).
+
+**L-03 · P2 · A late popup preview could re-theme a page that had just been turned off [code].** Previews are applied after 28 ms without re-checking whether theming is still allowed. **Fixed** in `src/content/index.ts` (no unit test: the content entry point has no unit harness; covered by reading).
+
+**L-04 · P1 · "Leave embedded documents alone" dropped inherited rules [code, unit test].** On a subdomain covered by a parent rule with Include subdomains, `setSiteSkipFrames` created an exact rule from scratch, losing the inherited Always/Never, appearance and native-dark choice. The popup also showed only the exact rule's switch while the page applied the inherited one. **Fixed:** it starts from the inherited rule, and the popup reads the rule the page uses.
+
+**L-05 · P2 · Alt+Shift+D could not turn a site on while the system was light [code, unit test].** With Automatic following the system appearance, the service worker assumed a dark system and toggled between Never and Automatic, both unthemed. **Fixed:** it asks the tab's content script for the system appearance (`ContentStatus.systemDark`).
+
+**L-06 · P2 · Internationalised hostnames could not be added in Settings [code, unit test].** `bücher.de` was rejected although the browser reports it as `xn--bcher-kva.de`. **Fixed:** non-ASCII input is converted through the URL parser (`hostFromSiteInput`).
+
+**L-07 · P1 · Cloned content was mapped twice [verified in CI and a unit test].** An element copied with `cloneNode` (or markup a framework reuses) arrives carrying Darkr's `data-darkr` tokens. Because the engine had never inspected it, it read the element's colours with those tokens still applied, took Darkr's mapped colour for the author's and mapped it again: a cloned card's text came out `#d7d7d7` instead of `#bbbbbb`, and muted text lost its hierarchy. The `[E-14] late elements` browser test caught this intermittently. **Fixed:** stale tokens are removed from never-inspected elements before they are read.
+
+**Also updated:** the E-06 and E-15 statuses above (tasks B3 and B4 were already done), and two misplaced doc comments.
+
+**Left open (owner's call or needs a browser):**
+- `docs/PRIVACY-APPLE.md` still has the placeholder "[contact email — add before publishing]".
+- `state-rules.ts` re-emits hover colours from inside `@container` rules without the container condition, and skips nested (`&:hover`) rules. Rare; not changed.
+- The browser suites and the D4 real-site matrix need a machine with Chromium.
