@@ -5,24 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#0b0c0d" />
-    <title data-i18n="optionsDarkrSettings">Darkr Settings</title>
+    <title data-i18n="optionsNeroSettings">Nero Settings</title>
     <link rel="stylesheet" href="base.css" />
     <link rel="stylesheet" href="options.css" />
   </head>
   <body>
     <div class="options-shell">
       <header class="options-header">
-        <h1 class="sr-only" data-i18n="optionsDarkrSettings">Darkr Settings</h1>
+        <h1 class="sr-only" data-i18n="optionsNeroSettings">Nero Settings</h1>
         <div class="brand">
           <div class="brand-lockup">
             <img class="brand-mark" src="images/icon-128.png" width="44" height="44" alt="" aria-hidden="true" />
             <div class="brand-copy">
-              <img class="brand-logo" src="images/wordmark.png" alt="darkr" />
+              <img class="brand-logo" src="images/wordmark.png" alt="nero" />
               <p class="brand-subtitle" data-i18n="optionsReadingUtility">reading utility</p>
             </div>
           </div>
         </div>
-        <button id="extension-status" class="status-chip" type="button" role="switch" aria-checked="true" title="Pause or resume Darkr everywhere" data-i18n-attrs="title:optionsPauseOrResumeDarkr">
+        <button id="extension-status" class="status-chip" type="button" role="switch" aria-checked="true" title="Pause or resume Nero everywhere" data-i18n-attrs="title:optionsPauseOrResumeNero">
           <span class="status-dot" aria-hidden="true"></span>
           <span data-i18n="optionsExtensionEnabled">Extension enabled</span>
         </button>
@@ -43,10 +43,10 @@
               <label class="field-label" for="native-dark-policy" data-i18n="optionsSitesWithTheirOwn">Sites with their own dark mode</label>
               <select id="native-dark-policy" class="select">
                 <option value="keep" data-i18n="optionsLeaveThemAsThey">Leave them as they are (recommended)</option>
-                <option value="override" data-i18n="optionsApplyDarkrToThem">Apply Darkr to them as well</option>
+                <option value="override" data-i18n="optionsApplyNeroToThem">Apply Nero to them as well</option>
               </select>
-              <p class="help-copy" data-i18n="optionsDarkrNormallySkipsPages">
-                Darkr normally skips pages that are already dark. Choose “Apply Darkr” to
+              <p class="help-copy" data-i18n="optionsNeroNormallySkipsPages">
+                Nero normally skips pages that are already dark. Choose “Apply Nero” to
                 override their dark mode everywhere; you can still change this per site
                 from the toolbar popup.
               </p>
@@ -134,7 +134,7 @@
               leaves a valid hostname.
             </p>
             <p class="help-copy help-copy--top" data-i18n="optionsAlwaysThemesAListed">
-              “Always” themes a listed site even while Darkr is paused.
+              “Always” themes a listed site even while Nero is paused.
               “Never” leaves it untouched. Sites without a rule are
               “Automatic”, which follows the setting below.
             </p>
@@ -195,15 +195,15 @@
               <div>
                 <p class="field-label" data-i18n="optionsPrivacy">Privacy</p>
                 <p class="help-copy" data-i18n="optionsSettingsStayInLocal">
-                  Settings stay in local extension storage. Darkr does not collect
+                  Settings stay in local extension storage. Nero does not collect
                   page text, browsing history, analytics, or account data.
                 </p>
               </div>
               <div>
                 <p class="field-label" data-i18n="optionsWebsiteAccess">Website access</p>
                 <p class="help-copy" data-i18n="optionsYourBrowserControlsWhich">
-                  Your browser controls which sites Darkr can read and restyle.
-                  If a page is unchanged, review Darkr’s site access.
+                  Your browser controls which sites Nero can read and restyle.
+                  If a page is unchanged, review Nero’s site access.
                 </p>
               </div>
             </div>
@@ -218,7 +218,7 @@
           <a href="https://github.com/joshmode/Darkr" target="_blank" rel="noopener noreferrer" data-i18n="optionsSource">Source</a>
           <a href="https://github.com/joshmode/Darkr/issues" target="_blank" rel="noopener noreferrer" data-i18n="optionsReportAnIssue">Report an issue</a>
         </nav>
-        <span id="version-line" class="version-line" data-i18n="optionsDarkr">Darkr</span>
+        <span id="version-line" class="version-line" data-i18n="optionsNero">Nero</span>
       </footer>
     </div>
     <div id="undo-bar" class="undo-bar" role="status" hidden>
@@ -228,7 +228,7 @@
     <dialog id="about-dialog" class="about-dialog" aria-labelledby="about-title">
       <div class="about-dialog-header">
         <div>
-          <p class="eyebrow" data-i18n="optionsDarkr">Darkr</p>
+          <p class="eyebrow" data-i18n="optionsNero">Nero</p>
           <h2 id="about-title" data-i18n="optionsAQuieterWeb">A quieter web.</h2>
         </div>
         <button id="about-close" class="icon-button" type="button" aria-label="Close about dialog" data-i18n-attrs="aria-label:optionsCloseAboutDialog">×</button>
@@ -237,19 +237,19 @@
         <section>
           <p class="field-label" data-i18n="optionsPrivacy">Privacy</p>
           <p class="help-copy" data-i18n="optionsSettingsStayInLocal">
-            Settings stay in local extension storage. Darkr does not collect page
+            Settings stay in local extension storage. Nero does not collect page
             text, browsing history, analytics, or account data.
           </p>
         </section>
         <section>
           <p class="field-label" data-i18n="optionsWebsiteAccess">Website access</p>
           <p class="help-copy" data-i18n="optionsYourBrowserControlsWhich2">
-            Your browser controls which sites Darkr can read and restyle. If a
-            page is unchanged, review Darkr’s site access in browser settings.
+            Your browser controls which sites Nero can read and restyle. If a
+            page is unchanged, review Nero’s site access in browser settings.
           </p>
         </section>
       </div>
-      <p id="about-version" class="version-line" data-i18n="optionsDarkr">Darkr</p>
+      <p id="about-version" class="version-line" data-i18n="optionsNero">Nero</p>
     </dialog>
     <script type="module" src="options.js"></script>
   </body>

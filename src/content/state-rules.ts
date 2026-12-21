@@ -93,7 +93,7 @@ export function collectSheetStateRules(sheet: CSSStyleSheet): StateRule[] | null
 export function collectStateRules(doc: Document, limit = 4000): StateRule[] {
   const out: StateRule[] = [];
   for (const sheet of Array.from(doc.styleSheets)) {
-    if (sheet.ownerNode && (sheet.ownerNode as Element).id === "darkr-theme-styles") continue;
+    if (sheet.ownerNode && (sheet.ownerNode as Element).id === "nero-theme-styles") continue;
     const rules = collectSheetStateRules(sheet);
     if (rules) {
       out.push(...rules);
@@ -132,7 +132,7 @@ function walkPaint(rules: CSSRuleList, out: { fill: string[]; stroke: string[] }
 export function collectCurrentColorSelectors(doc: Document): { fill: string[]; stroke: string[] } {
   const out = { fill: [] as string[], stroke: [] as string[] };
   for (const sheet of Array.from(doc.styleSheets)) {
-    if (sheet.ownerNode && (sheet.ownerNode as Element).id === "darkr-theme-styles") continue;
+    if (sheet.ownerNode && (sheet.ownerNode as Element).id === "nero-theme-styles") continue;
     try {
       walkPaint(sheet.cssRules, out);
     } catch {

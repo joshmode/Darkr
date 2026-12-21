@@ -6,28 +6,28 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 /**
- * Builds the Darkr web extension.
+ * Builds the Nero web extension.
  *
  * By default this produces the unpacked Chrome (Manifest V3) extension at
  * dist/chrome-extension. Other hosts can reuse the same sources by supplying
  * their own manifest and output directory:
  *
- *   DARKR_MANIFEST  path to the manifest to ship (default: src/manifest.chrome.json)
- *   DARKR_OUT       output directory            (default: dist/chrome-extension)
- *   DARKR_BROWSERS  comma separated esbuild targets (default: chrome109)
- *   DARKR_VERSION   overrides the manifest version
- *   DARKR_NO_MINIFY set to 1 for unminified output
+ *   NERO_MANIFEST  path to the manifest to ship (default: src/manifest.chrome.json)
+ *   NERO_OUT       output directory            (default: dist/chrome-extension)
+ *   NERO_BROWSERS  comma separated esbuild targets (default: chrome109)
+ *   NERO_VERSION   overrides the manifest version
+ *   NERO_NO_MINIFY set to 1 for unminified output
  */
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 const source = path.join(projectRoot, "src");
 const resolveFromCwd = (value) => path.resolve(process.cwd(), value);
-const manifestSource = process.env.DARKR_MANIFEST
-  ? resolveFromCwd(process.env.DARKR_MANIFEST)
+const manifestSource = process.env.NERO_MANIFEST
+  ? resolveFromCwd(process.env.NERO_MANIFEST)
   : path.join(source, "manifest.chrome.json");
-const output = process.env.DARKR_OUT
-  ? resolveFromCwd(process.env.DARKR_OUT)
+const output = process.env.NERO_OUT
+  ? resolveFromCwd(process.env.NERO_OUT)
   : path.join(projectRoot, "dist", "chrome-extension");
-const targets = (process.env.DARKR_BROWSERS ?? "chrome109")
+const targets = (process.env.NERO_BROWSERS ?? "chrome109")
   .split(",")
   .map((value) => value.trim())
   .filter(Boolean);
@@ -40,9 +40,9 @@ const shared = {
   target: targets,
   // Production builds are minified; maps are written beside the scripts but
   // not referenced from them, and package-chrome.mjs keeps them out of the zip.
-  // DARKR_NO_MINIFY=1 gives readable output for debugging.
+  // NERO_NO_MINIFY=1 gives readable output for debugging.
   sourcemap: "external",
-  minify: process.env.DARKR_NO_MINIFY !== "1",
+  minify: process.env.NERO_NO_MINIFY !== "1",
   legalComments: "none",
   logLevel: "info",
 };
@@ -78,7 +78,7 @@ async function copyStatic() {
   await cp(path.join(source, "_locales"), path.join(output, "_locales"), { recursive: true });
 
   const manifest = JSON.parse(await readFile(manifestSource, "utf8"));
-  manifest.version = process.env.DARKR_VERSION ?? manifest.version;
+  manifest.version = process.env.NERO_VERSION ?? manifest.version;
   await writeFile(path.join(output, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
@@ -98,7 +98,7 @@ async function verifyOutput() {
     throw new Error(`Missing web extension resources: ${missing.join(", ")}`);
   }
   console.log(
-    `Built Darkr ${manifest.version} → ${path.relative(process.cwd(), output) || "."} (${required.length} resources verified)`,
+    `Built Nero ${manifest.version} → ${path.relative(process.cwd(), output) || "."} (${required.length} resources verified)`,
   );
 }
 

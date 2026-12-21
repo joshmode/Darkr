@@ -97,7 +97,7 @@ describe("schema versions", () => {
 });
 
 describe("v1 to v2 migration (Original mode removed)", () => {
-  it("turns a global Original default into a paused Darkr", async () => {
+  it("turns a global Original default into a paused Nero", async () => {
     const { normalizePreferences } = await import("../src/shared/config");
     const loaded = normalizePreferences({
       schemaVersion: 1,

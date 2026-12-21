@@ -46,6 +46,7 @@ async function buildReleased(work, output) {
   await symlink(join(root, "node_modules"), join(source, "node_modules"), "dir");
   execFileSync("node", ["build.mjs"], {
     cwd: source,
+    // The released build script predates the rename and reads DARKR_OUT.
     env: { ...process.env, DARKR_OUT: output },
     stdio: "ignore",
   });
@@ -71,7 +72,7 @@ const bumped = (version) => {
 };
 
 async function updateCase({ from, version }) {
-  const work = await mkdtemp(join(tmpdir(), "darkr-update-"));
+  const work = await mkdtemp(join(tmpdir(), "nero-update-"));
   const extension = join(work, "extension");
   let context;
   let debug;
@@ -119,7 +120,7 @@ async function updateCase({ from, version }) {
         try {
           return await worker.evaluate(async (u) => {
             const [tab] = await chrome.tabs.query({ url: u });
-            return chrome.tabs.sendMessage(tab.id, { type: "darkr:get-status" });
+            return chrome.tabs.sendMessage(tab.id, { type: "nero:get-status" });
           }, url);
         } catch {
           // A stopped worker from before the update.
@@ -139,16 +140,16 @@ async function updateCase({ from, version }) {
     await new Promise((done) => setTimeout(done, 1500));
 
     const state = await page.evaluate(() => ({
-      styles: document.querySelectorAll("#darkr-theme-styles").length,
-      unmarked: [...document.querySelectorAll(".card")].filter((c) => !c.hasAttribute("data-darkr"))
+      styles: document.querySelectorAll("#nero-theme-styles").length,
+      unmarked: [...document.querySelectorAll(".card")].filter((c) => !c.hasAttribute("data-nero"))
         .length,
       legacy: document.querySelectorAll(
-        "[data-darkr-surface], [data-darkr-text], [data-darkr-border], [style*='--darkr-element']",
+        "[data-darkr], [data-darkr-surface], [data-darkr-text], [data-darkr-border], [style*='--darkr-element'], #darkr-theme-styles",
       ).length,
       rootClass: document.documentElement.className,
       card: getComputedStyle(document.querySelector(".card")).backgroundColor,
     }));
-    assert.equal(state.styles, 1, "exactly one Darkr style sheet");
+    assert.equal(state.styles, 1, "exactly one Nero style sheet");
     assert.equal(state.unmarked, 0, "every card is still themed");
     assert.equal(state.legacy, 0, "nothing left over from the old version");
     assert.equal(state.rootClass, "", "no classes left on the root");

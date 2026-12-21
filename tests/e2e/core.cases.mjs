@@ -22,8 +22,8 @@ test("article is themed on first load and the pre-paint hold is released", async
   const page = await newPage("/article");
   await settle(page);
   const result = await page.evaluate(() => ({
-    style: !!document.querySelector("#darkr-theme-styles"),
-    attrs: document.querySelectorAll("body [data-darkr]").length,
+    style: !!document.querySelector("#nero-theme-styles"),
+    attrs: document.querySelectorAll("body [data-nero]").length,
     imageFilter: getComputedStyle(document.querySelector("img")).filter,
   }));
   assert.ok(result.style && result.attrs > 0, JSON.stringify(result));
@@ -35,7 +35,7 @@ test("site policy block removes the theme and auto restores it", async () => {
   const page = await newPage("/policy");
   assert.equal(await isThemed(page), false);
   await poll(
-    () => page.evaluate(() => !!document.querySelector("#darkr-theme-styles")),
+    () => page.evaluate(() => !!document.querySelector("#nero-theme-styles")),
     (v) => v === false,
     {
       message: "no theme stylesheet on a blocked site",
@@ -74,7 +74,7 @@ test("popup renders its controls", async () => {
   await popup.goto(`chrome-extension://${env.extensionId}/popup.html`);
   await poll(
     () => popup.locator("body").innerText(),
-    (t) => t.includes("Darkr on this site") && t.includes("Pause everywhere"),
+    (t) => t.includes("Nero on this site") && t.includes("Pause everywhere"),
     {
       message: "popup content",
     },
@@ -109,7 +109,7 @@ test("natively dark page is left alone; global and per-site overrides apply", as
   const page = await newPage("/native-dark");
   await new Promise((done) => setTimeout(done, 400));
   assert.equal(await isThemed(page), false, "native dark page was modified");
-  assert.equal(await page.evaluate(() => !!document.querySelector("#darkr-theme-styles")), false);
+  assert.equal(await page.evaluate(() => !!document.querySelector("#nero-theme-styles")), false);
   await setPreferences({ overrideNativeDark: true });
   await waitThemed(page, true);
   await setPreferences({}, { [HOST]: { policy: "auto", overrideNativeDark: false } });
@@ -143,7 +143,7 @@ test("code editor widgets are protected", async () => {
   await settle(page);
   const result = await page.evaluate(() => ({
     tokenTextAttrs: /\bt\d+\b/.test(
-      document.querySelector("#token").getAttribute("data-darkr") ?? "",
+      document.querySelector("#token").getAttribute("data-nero") ?? "",
     ),
   }));
   assert.equal(result.tokenTextAttrs, false);
@@ -156,8 +156,8 @@ test("dynamically added content is themed", async () => {
   await poll(
     () =>
       page.evaluate(() => ({
-        surface: !!document.querySelector("#dynamic .card[data-darkr]"),
-        text: !!document.querySelector("#dynamic p[data-darkr]"),
+        surface: !!document.querySelector("#dynamic .card[data-nero]"),
+        text: !!document.querySelector("#dynamic p[data-nero]"),
       })),
     (r) => r.surface && r.text,
     { message: "dynamic card to be themed" },
@@ -188,9 +188,9 @@ for (const mode of ["sepia", "grayscale", "warm", "original"]) {
     await poll(
       () =>
         page.evaluate(() => ({
-          semantic: document.documentElement.getAttribute("data-darkr") === "semantic",
-          gray: document.documentElement.getAttribute("data-darkr") === "grayscale",
-          active: document.documentElement.hasAttribute("data-darkr"),
+          semantic: document.documentElement.getAttribute("data-nero") === "semantic",
+          gray: document.documentElement.getAttribute("data-nero") === "grayscale",
+          active: document.documentElement.hasAttribute("data-nero"),
         })),
       (s) =>
         mode === "original"
@@ -229,7 +229,7 @@ async function openSettings() {
 const storedPreferences = () =>
   env.worker.evaluate(
     async (key) => (await chrome.storage.local.get(key))[key],
-    "darkr.preferences.v1",
+    "nero.preferences.v1",
   );
 
 test("settings: master switch, invalid hostname message, search and undo", async () => {
@@ -308,12 +308,12 @@ test("settings: only the active mode's sliders show; export then import round-tr
     { message: "imported" },
   );
   assert.equal((await storedPreferences()).defaults.mode, "sepia");
-  const bad = join(tmpdir(), "darkr-bad.json");
+  const bad = join(tmpdir(), "nero-bad.json");
   await writeFile(bad, "{ nope");
   await settings.setInputFiles("#import-file", bad);
   await poll(
     () => settings.locator("#data-message").innerText(),
-    (t) => t.includes("not a Darkr"),
+    (t) => t.includes("not a Nero"),
   );
 });
 
@@ -342,7 +342,7 @@ test("welcome page: live sample follows the mode buttons and Got it completes on
   assert.ok((await page.locator("body").innerText()).includes("no network requests"));
   const needs = () =>
     env.worker.evaluate(
-      async () => (await chrome.storage.local.get("darkr.onboarding.v1"))["darkr.onboarding.v1"],
+      async () => (await chrome.storage.local.get("nero.onboarding.v1"))["nero.onboarding.v1"],
     );
   assert.notEqual(await needs(), true);
   await page.evaluate(() => document.getElementById("done").click());

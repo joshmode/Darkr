@@ -262,21 +262,21 @@ export function buildThemeTokens(config: ThemeConfig): ThemeTokens | null {
 
 export function themeVariables(tokens: ThemeTokens): Record<string, string> {
   return {
-    "--darkr-bg": rgbToCss(tokens.background),
-    "--darkr-raised": rgbToCss(tokens.raised),
-    "--darkr-sunken": rgbToCss(tokens.sunken),
-    "--darkr-text": rgbToCss(tokens.text),
-    "--darkr-muted": rgbToCss(tokens.muted),
-    "--darkr-border": rgbToCss(tokens.border),
-    "--darkr-link": rgbToCss(tokens.link),
-    "--darkr-visited": rgbToCss(tokens.visited),
-    "--darkr-input-bg": rgbToCss(tokens.inputBackground),
-    "--darkr-input-text": rgbToCss(tokens.inputText),
-    "--darkr-code-bg": rgbToCss(tokens.codeBackground),
-    "--darkr-code-text": rgbToCss(tokens.codeText),
-    "--darkr-selection": rgbToCss(tokens.selection),
-    "--darkr-scheme": tokens.scheme,
-    "--darkr-grayscale": String(tokens.grayscale),
+    "--nero-bg": rgbToCss(tokens.background),
+    "--nero-raised": rgbToCss(tokens.raised),
+    "--nero-sunken": rgbToCss(tokens.sunken),
+    "--nero-text": rgbToCss(tokens.text),
+    "--nero-muted": rgbToCss(tokens.muted),
+    "--nero-border": rgbToCss(tokens.border),
+    "--nero-link": rgbToCss(tokens.link),
+    "--nero-visited": rgbToCss(tokens.visited),
+    "--nero-input-bg": rgbToCss(tokens.inputBackground),
+    "--nero-input-text": rgbToCss(tokens.inputText),
+    "--nero-code-bg": rgbToCss(tokens.codeBackground),
+    "--nero-code-text": rgbToCss(tokens.codeText),
+    "--nero-selection": rgbToCss(tokens.selection),
+    "--nero-scheme": tokens.scheme,
+    "--nero-grayscale": String(tokens.grayscale),
   };
 }
 

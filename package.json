@@ -1,8 +1,8 @@
 {
-  "name": "darkr-chrome",
+  "name": "nero-chrome",
   "version": "2.1.0",
   "private": true,
-  "description": "Darkr — a calm, local-first reading theme for Chrome.",
+  "description": "Nero — a calm, local-first reading theme for Chrome.",
   "type": "module",
   "engines": {
     "node": ">=20"

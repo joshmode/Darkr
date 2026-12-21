@@ -1,11 +1,11 @@
-# Darkr for Chrome
+# Nero for Chrome
 
-Darkr is a local-first reading utility that adjusts webpage appearance without
+Nero is a local-first reading utility that adjusts webpage appearance without
 replacing the page. It offers Dark, Sepia, Grayscale and Warm Light modes with
-live controls, global defaults, and per-site overrides. One switch turns Darkr
+live controls, global defaults, and per-site overrides. One switch turns Nero
 on or off for the site you are on.
 
-![Darkr popup](docs/screenshots/popup.png)
+![Nero popup](docs/screenshots/popup.png)
 
 ![A themed article](docs/screenshots/article-dark.png)
 
@@ -45,7 +45,7 @@ See [docs/TESTING.md](docs/TESTING.md) for the manual matrix.
 npm run package
 ```
 
-Outputs `dist/releases/darkr-chrome-v<version>.zip` with `manifest.json` at the
+Outputs `dist/releases/nero-chrome-v<version>.zip` with `manifest.json` at the
 archive root, ready for the Chrome Web Store, and an unpacked folder with
 install notes.
 
@@ -59,14 +59,14 @@ install notes.
 | `src/_locales/` | All UI strings and manifest strings: English, Spanish, French |
 | `tests/e2e/` | Browser test cases and fixtures (`tests/fixtures/`) |
 | `src/shared/` | Colour math, theme tokens, preference model |
-| `build.mjs` | esbuild bundler; `DARKR_MANIFEST`, `DARKR_OUT`, `DARKR_BROWSERS` let other hosts reuse the sources |
+| `build.mjs` | esbuild bundler; `NERO_MANIFEST`, `NERO_OUT`, `NERO_BROWSERS` let other hosts reuse the sources |
 
 ## Permissions
 
 - `storage` persists global and per-domain settings locally.
-- `scripting` injects Darkr into tabs that were already open when it was
+- `scripting` injects Nero into tabs that were already open when it was
   installed or updated, so they work without a reload. It is used for nothing else.
-- Host access to `http://` and `https://` pages lets Darkr read computed colors
+- Host access to `http://` and `https://` pages lets Nero read computed colors
   and apply a visual theme. Page text, history, and form contents are never read
   or transmitted.
 
@@ -80,13 +80,13 @@ leaves a valid hostname, so `www.example.com` shares `example.com` while
 
 Site entries store only fields that differ from global defaults. Each saved site
 can also carry one of three policies. The popup's switch sets **Never** (off) or
-back to **Automatic** (or **Always**, when Darkr is paused and you switch a site
+back to **Automatic** (or **Always**, when Nero is paused and you switch a site
 on); **Always** can also be set from Settings:
 
 - **Automatic** (the default for every site) follows the global on/off switch,
   or — if you choose *System appearance* in Settings — themes only while your
   operating system is in dark mode.
-- **Always** themes the site even while Darkr is paused or the system is light.
+- **Always** themes the site even while Nero is paused or the system is light.
 - **Never** leaves the site untouched.
 
 ### Embedded frames
@@ -106,7 +106,7 @@ needing to know the viewer's host. Frames without a network address of their own
 (`about:blank`, `srcdoc`, `blob:`, `data:`) are covered too, so they match the
 page around them.
 
-Darkr finds the top-level site from `location.ancestorOrigins` where the browser
+Nero finds the top-level site from `location.ancestorOrigins` where the browser
 provides it, and otherwise by asking its background script, which reads the
 tab's URL. Nothing is sent anywhere outside the browser.
 
@@ -117,10 +117,10 @@ frames are not held.
 
 ## Shortcuts and toolbar
 
-- <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> (<kbd>Option</kbd> on a Mac) turns Darkr on or off for the
+- <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> (<kbd>Option</kbd> on a Mac) turns Nero on or off for the
   current site; <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> pauses or resumes
   it everywhere. Rebind them at `chrome://extensions/shortcuts`.
-- The toolbar icon shows an **off** badge on tabs where Darkr is off for the
+- The toolbar icon shows an **off** badge on tabs where Nero is off for the
   site or paused.
 - Printing and forced-colors (high-contrast) modes are left untouched.
 
@@ -134,7 +134,7 @@ frames are not held.
   video, and canvas content.
 - **Warm Light** shifts light surfaces and foregrounds toward a warm tone
   without turning the page dark.
-Turning Darkr off for a site removes injected styles, attributes, observers and
+Turning Nero off for a site removes injected styles, attributes, observers and
 filters from it.
 
 Pages that already have a dark appearance are left untouched except for an
@@ -148,20 +148,20 @@ explicitly selected grayscale effect.
   over them are left as the author drew them, so they stay readable on the
   white page that is really there. Diagrams drawn in SVG get their labelled
   shapes darkened and their labels re-contrasted. Frames are themed by their
-  own copy of Darkr, following the top-level site's rule.
+  own copy of Nero, following the top-level site's rule.
 - Gradients and images are not remapped; text over them is kept readable
   instead (elements with a filling `url()` background image keep the author's
   colours). A background image on `<body>` itself is not handled. Hover, focus and active colours are themed only when they come from
-  style sheets the browser lets Darkr read (same-origin or CORS-enabled);
-  cross-origin sheets would need a network fetch, which Darkr never makes.
+  style sheets the browser lets Nero read (same-origin or CORS-enabled);
+  cross-origin sheets would need a network fetch, which Nero never makes.
 - Closed shadow roots cannot be styled. Open shadow roots receive a style sheet.
 - Some sites use inline styles or third-party widgets that do not expose stable
-  semantic colors; Darkr preserves author inline edits rather than repeatedly
+  semantic colors; Nero preserves author inline edits rather than repeatedly
   overriding them.
 - Restricted pages (`chrome://`, the Web Store) are not supported.
 - After an extension update, tabs that were open keep the previous version's
   script running quietly until they are reloaded; the new version takes over
   the page without a reload. Anything 2.0.0 left behind is removed.
-- Rich-text editors: Darkr never writes into editable content, so colours
+- Rich-text editors: Nero never writes into editable content, so colours
   applied there are re-stated through the style sheet, keyed on the markup as it
   is. Two elements with the same tag, classes and inline style are treated alike.
