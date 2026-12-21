@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 describe("removeLeftovers", () => {
-  it("clears 2.0.0 marks, including in shadow roots, and keeps the page's own", () => {
+  it("clears Darkr 2.0.0 marks, including in shadow roots, and keeps the page's own", () => {
     const root = document.documentElement;
     root.className = "page darkr-active darkr-semantic";
     root.setAttribute("style", "--darkr-bg: #111; color: red;");
@@ -37,10 +37,20 @@ describe("removeLeftovers", () => {
   });
 
   it("clears the current version's marks and reports them as not legacy", () => {
-    document.documentElement.setAttribute("data-darkr", "semantic");
-    document.body.innerHTML = '<p data-darkr="t4">x</p>';
+    document.documentElement.setAttribute("data-nero", "semantic");
+    document.body.innerHTML = '<p data-nero="t4">x</p>';
     expect(removeLeftovers(document)).toBe(false);
+    expect(document.documentElement.hasAttribute("data-nero")).toBe(false);
+    expect(document.body.innerHTML).toBe("<p>x</p>");
+  });
+
+  it("treats marks from a pre-rename Darkr build as legacy", () => {
+    document.documentElement.setAttribute("data-darkr", "semantic");
+    document.head.innerHTML = '<style id="darkr-theme-styles" data-darkr-ignore></style>';
+    document.body.innerHTML = '<p data-darkr="t4">x</p>';
+    expect(removeLeftovers(document)).toBe(true);
     expect(document.documentElement.hasAttribute("data-darkr")).toBe(false);
+    expect(document.getElementById("darkr-theme-styles")).toBeNull();
     expect(document.body.innerHTML).toBe("<p>x</p>");
   });
 
@@ -59,17 +69,17 @@ describe("ThemeEngine.abandon", () => {
     engine.apply(DEFAULT_THEME_CONFIG);
     engine.flush();
     const marked = document.body.innerHTML;
-    expect(marked).toContain("data-darkr");
+    expect(marked).toContain("data-nero");
 
     engine.abandon();
-    expect(document.getElementById("darkr-theme-styles")).toBeNull();
+    expect(document.getElementById("nero-theme-styles")).toBeNull();
     expect(document.body.innerHTML).toBe(marked);
-    expect(document.documentElement.getAttribute("data-darkr")).toBe("semantic");
+    expect(document.documentElement.getAttribute("data-nero")).toBe("semantic");
     // Nothing brings it back.
     engine.apply({ ...DEFAULT_THEME_CONFIG, warmth: 80 });
     engine.destroy();
     expect(document.body.innerHTML).toBe(marked);
-    expect(document.getElementById("darkr-theme-styles")).toBeNull();
-    expect(document.documentElement.getAttribute("data-darkr")).toBe("semantic");
+    expect(document.getElementById("nero-theme-styles")).toBeNull();
+    expect(document.documentElement.getAttribute("data-nero")).toBe("semantic");
   });
 });

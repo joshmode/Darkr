@@ -1,6 +1,6 @@
 {
   "extensionName": {
-    "message": "Darkr",
+    "message": "Nero",
     "description": "Extension name shown in the browser and store."
   },
   "extensionDescription": {
@@ -8,23 +8,23 @@
     "description": "Short description shown in the browser and store (132 characters maximum)."
   },
   "actionTitle": {
-    "message": "Darkr",
+    "message": "Nero",
     "description": "Tooltip of the toolbar button."
   },
   "commandToggleSite": {
-    "message": "Activar o desactivar Darkr en el sitio actual",
+    "message": "Activar o desactivar Nero en el sitio actual",
     "description": "Keyboard shortcut description."
   },
   "commandToggleEverywhere": {
-    "message": "Pausar o reanudar Darkr en todas partes",
+    "message": "Pausar o reanudar Nero en todas partes",
     "description": "Keyboard shortcut description."
   },
-  "popupDarkr": {
-    "message": "Darkr",
+  "popupNero": {
+    "message": "Nero",
     "description": "UI text on the popup page."
   },
-  "popupDarkrOnThisSite": {
-    "message": "Darkr en este sitio",
+  "popupNeroOnThisSite": {
+    "message": "Nero en este sitio",
     "description": "UI text on the popup page."
   },
   "popupLoading": {
@@ -32,15 +32,15 @@
     "description": "UI text on the popup page."
   },
   "popupThisSiteAlreadyHas": {
-    "message": "Este sitio ya tiene una apariencia oscura. Darkr no la modifica a menos que lo indiques.",
+    "message": "Este sitio ya tiene una apariencia oscura. Nero no la modifica a menos que lo indiques.",
     "description": "UI text on the popup page."
   },
-  "popupUseDarkrInstead": {
-    "message": "Usar Darkr en su lugar",
+  "popupUseNeroInstead": {
+    "message": "Usar Nero en su lugar",
     "description": "UI text on the popup page."
   },
-  "popupDarkrCanTReach": {
-    "message": "Darkr aún no puede acceder a esta página. Si acaba de instalarse o actualizarse, recarga la página. Las páginas del navegador y la tienda web nunca se tematizan.",
+  "popupNeroCanTReach": {
+    "message": "Nero aún no puede acceder a esta página. Si acaba de instalarse o actualizarse, recarga la página. Las páginas del navegador y la tienda web nunca se tematizan.",
     "description": "UI text on the popup page."
   },
   "popupReloadPage": {
@@ -207,8 +207,8 @@
     "message": "Apariencia de luz cálida",
     "description": "Accessible label/tooltip on the popup page."
   },
-  "optionsDarkrSettings": {
-    "message": "Ajustes de Darkr",
+  "optionsNeroSettings": {
+    "message": "Ajustes de Nero",
     "description": "UI text on the options page."
   },
   "optionsReadingUtility": {
@@ -239,12 +239,12 @@
     "message": "Dejarlos como están (recomendado)",
     "description": "UI text on the options page."
   },
-  "optionsApplyDarkrToThem": {
-    "message": "Aplicar Darkr también a ellos",
+  "optionsApplyNeroToThem": {
+    "message": "Aplicar Nero también a ellos",
     "description": "UI text on the options page."
   },
-  "optionsDarkrNormallySkipsPages": {
-    "message": "Darkr normalmente omite las páginas que ya son oscuras. Elige «Aplicar Darkr» para sustituir su modo oscuro en todas partes; aún puedes cambiarlo por sitio desde la ventana de la barra de herramientas.",
+  "optionsNeroNormallySkipsPages": {
+    "message": "Nero normalmente omite las páginas que ya son oscuras. Elige «Aplicar Nero» para sustituir su modo oscuro en todas partes; aún puedes cambiarlo por sitio desde la ventana de la barra de herramientas.",
     "description": "UI text on the options page."
   },
   "optionsDefaultMode": {
@@ -364,7 +364,7 @@
     "description": "UI text on the options page."
   },
   "optionsAlwaysThemesAListed": {
-    "message": "«Siempre» tematiza un sitio de la lista aunque Darkr esté en pausa. «Nunca» lo deja intacto. Los sitios sin regla son «Automático», que sigue el ajuste siguiente.",
+    "message": "«Siempre» tematiza un sitio de la lista aunque Nero esté en pausa. «Nunca» lo deja intacto. Los sitios sin regla son «Automático», que sigue el ajuste siguiente.",
     "description": "UI text on the options page."
   },
   "optionsAutomaticSitesFollow": {
@@ -444,7 +444,7 @@
     "description": "UI text on the options page."
   },
   "optionsSettingsStayInLocal": {
-    "message": "Los ajustes permanecen en el almacenamiento local de la extensión. Darkr no recopila texto de páginas, historial de navegación, analíticas ni datos de cuenta.",
+    "message": "Los ajustes permanecen en el almacenamiento local de la extensión. Nero no recopila texto de páginas, historial de navegación, analíticas ni datos de cuenta.",
     "description": "UI text on the options page."
   },
   "optionsWebsiteAccess": {
@@ -452,7 +452,7 @@
     "description": "UI text on the options page."
   },
   "optionsYourBrowserControlsWhich": {
-    "message": "Tu navegador controla qué sitios puede leer y rediseñar Darkr. Si una página no cambia, revisa el acceso de Darkr al sitio.",
+    "message": "Tu navegador controla qué sitios puede leer y rediseñar Nero. Si una página no cambia, revisa el acceso de Nero al sitio.",
     "description": "UI text on the options page."
   },
   "optionsAboutPermissions": {
@@ -471,8 +471,8 @@
     "message": "Informar de un problema",
     "description": "UI text on the options page."
   },
-  "optionsDarkr": {
-    "message": "Darkr",
+  "optionsNero": {
+    "message": "Nero",
     "description": "UI text on the options page."
   },
   "optionsUndo": {
@@ -484,11 +484,11 @@
     "description": "UI text on the options page."
   },
   "optionsYourBrowserControlsWhich2": {
-    "message": "Tu navegador controla qué sitios puede leer y rediseñar Darkr. Si una página no cambia, revisa el acceso de Darkr al sitio en los ajustes del navegador.",
+    "message": "Tu navegador controla qué sitios puede leer y rediseñar Nero. Si una página no cambia, revisa el acceso de Nero al sitio en los ajustes del navegador.",
     "description": "UI text on the options page."
   },
-  "optionsPauseOrResumeDarkr": {
-    "message": "Pausar o reanudar Darkr en todas partes",
+  "optionsPauseOrResumeNero": {
+    "message": "Pausar o reanudar Nero en todas partes",
     "description": "Accessible label/tooltip on the options page."
   },
   "optionsPreviewOfTheDefault": {
@@ -515,12 +515,12 @@
     "message": "Cerrar el cuadro «Acerca de»",
     "description": "Accessible label/tooltip on the options page."
   },
-  "welcomeWelcomeToDarkr": {
-    "message": "Te damos la bienvenida a Darkr",
+  "welcomeWelcomeToNero": {
+    "message": "Te damos la bienvenida a Nero",
     "description": "UI text on the welcome page."
   },
-  "welcomeDarkrRestylesThePages": {
-    "message": "Darkr transforma las páginas que lees en Oscuro, Sepia, Escala de grises o Luz cálida, todo en tu propio dispositivo.",
+  "welcomeNeroRestylesThePages": {
+    "message": "Nero transforma las páginas que lees en Oscuro, Sepia, Escala de grises o Luz cálida, todo en tu propio dispositivo.",
     "description": "UI text on the welcome page."
   },
   "welcomeTryIt": {
@@ -563,8 +563,8 @@
     "message": "Privado por diseño",
     "description": "UI text on the welcome page."
   },
-  "welcomeDarkrMakesNoNetwork": {
-    "message": "Darkr no hace solicitudes de red y no recopila nada: ni analíticas, ni cuentas, ni texto de páginas, ni historial. Tus ajustes permanecen en el almacenamiento local de la extensión.",
+  "welcomeNeroMakesNoNetwork": {
+    "message": "Nero no hace solicitudes de red y no recopila nada: ni analíticas, ni cuentas, ni texto de páginas, ni historial. Tus ajustes permanecen en el almacenamiento local de la extensión.",
     "description": "UI text on the welcome page."
   },
   "welcomeOpenSettings": {
@@ -702,11 +702,11 @@
     "description": "Message shown by the extension UI."
   },
   "popupNativeOver": {
-    "message": "Este sitio tiene su propia apariencia oscura. Darkr se aplica sobre ella.",
+    "message": "Este sitio tiene su propia apariencia oscura. Nero se aplica sobre ella.",
     "description": "Message shown by the extension UI."
   },
   "popupNativeLeft": {
-    "message": "Este sitio ya tiene una apariencia oscura, así que Darkr no lo modifica.",
+    "message": "Este sitio ya tiene una apariencia oscura, así que Nero no lo modifica.",
     "description": "Message shown by the extension UI."
   },
   "popupReloadToApply": {
@@ -738,19 +738,19 @@
     }
   },
   "badgeOn": {
-    "message": "Darkr — activado en este sitio",
+    "message": "Nero — activado en este sitio",
     "description": "Message shown by the extension UI."
   },
   "badgeOffSite": {
-    "message": "Darkr — desactivado en este sitio",
+    "message": "Nero — desactivado en este sitio",
     "description": "Message shown by the extension UI."
   },
   "badgePaused": {
-    "message": "Darkr — en pausa en todas partes",
+    "message": "Nero — en pausa en todas partes",
     "description": "Message shown by the extension UI."
   },
   "badgeUnavailable": {
-    "message": "Darkr — no disponible en esta página",
+    "message": "Nero — no disponible en esta página",
     "description": "Message shown by the extension UI."
   },
   "optNeverTheme": {
@@ -830,7 +830,7 @@
     "description": "Message shown by the extension UI."
   },
   "optBadFile": {
-    "message": "Ese archivo no es una exportación de ajustes de Darkr. No se ha cambiado nada.",
+    "message": "Ese archivo no es una exportación de ajustes de Nero. No se ha cambiado nada.",
     "description": "Message shown by the extension UI."
   },
   "optImported": {
@@ -925,7 +925,7 @@
     }
   },
   "optLocalSettings": {
-    "message": "Darkr $VERSION$ · Ajustes locales",
+    "message": "Nero $VERSION$ · Ajustes locales",
     "description": "Message shown by the extension UI.",
     "placeholders": {
       "version": {
@@ -934,15 +934,15 @@
     }
   },
   "welcomeStepPin": {
-    "message": "<b>Fija el icono.</b> Abre el menú con forma de pieza de puzle de la barra de herramientas y fija Darkr para tener el interruptor a un clic.",
+    "message": "<b>Fija el icono.</b> Abre el menú con forma de pieza de puzle de la barra de herramientas y fija Nero para tener el interruptor a un clic.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
   },
   "welcomeStepOpenTabs": {
-    "message": "<b>Pestañas ya abiertas.</b> Darkr se carga en las pestañas abiertas al instalarse. Si alguna sigue sin cambiar, recárgala.",
+    "message": "<b>Pestañas ya abiertas.</b> Nero se carga en las pestañas abiertas al instalarse. Si alguna sigue sin cambiar, recárgala.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
   },
   "welcomeStepSwitch": {
-    "message": "<b>Usa el interruptor.</b> La ventana activa o desactiva Darkr en el sitio donde estás y cambia la apariencia de este sitio o de todos.",
+    "message": "<b>Usa el interruptor.</b> La ventana activa o desactiva Nero en el sitio donde estás y cambia la apariencia de este sitio o de todos.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
   },
   "welcomeStepShortcuts": {

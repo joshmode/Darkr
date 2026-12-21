@@ -4,13 +4,13 @@ import { ThemeEngine } from "../src/content/theme-engine";
 import { parseCssColor } from "../src/shared/color";
 import { DEFAULT_THEME_CONFIG, type ThemeConfig } from "../src/shared/types";
 
-/** Palette tokens an element carries in its `data-darkr` attribute. */
+/** Palette tokens an element carries in its `data-nero` attribute. */
 const tokensOf = (element: Element): string[] =>
-  (element.getAttribute("data-darkr") ?? "").split(" ").filter(Boolean);
+  (element.getAttribute("data-nero") ?? "").split(" ").filter(Boolean);
 const hasRole = (element: Element, role: string): boolean =>
   tokensOf(element).some((token) => new RegExp(`^${role}\\d+$`).test(token));
 const withRole = (role: string): Element[] =>
-  [...document.querySelectorAll("[data-darkr]")].filter(
+  [...document.querySelectorAll("[data-nero]")].filter(
     (element) => element !== document.documentElement && hasRole(element, role),
   );
 
@@ -62,8 +62,8 @@ describe("ThemeEngine", () => {
     loadFixture("article");
     engine.apply(config({ mode: "dark", darkBackground: 20 }));
     engine.flush();
-    expect(document.documentElement.hasAttribute("data-darkr")).toBe(true);
-    expect(document.documentElement.getAttribute("data-darkr") === "semantic").toBe(true);
+    expect(document.documentElement.hasAttribute("data-nero")).toBe(true);
+    expect(document.documentElement.getAttribute("data-nero") === "semantic").toBe(true);
     const text = getComputedStyle(document.getElementById("text")!);
     expect(text.color).not.toBe("rgb(34, 34, 34)");
     expect(hasRole(document.getElementById("text")!, "t")).toBe(true);
@@ -75,16 +75,16 @@ describe("ThemeEngine", () => {
     engine.apply(config({ mode: "dark" }));
     engine.apply(config({ mode: "dark" }));
     engine.flush();
-    expect(document.querySelectorAll("style#darkr-theme-styles")).toHaveLength(1);
+    expect(document.querySelectorAll("style#nero-theme-styles")).toHaveLength(1);
     expect(withRole("s").length).toBeGreaterThan(0);
     engine.clear();
     engine.clear();
-    expect(document.querySelector("#darkr-theme-styles")).toBeNull();
+    expect(document.querySelector("#nero-theme-styles")).toBeNull();
     expect(withRole("s").length).toBe(0);
     expect(withRole("t").length).toBe(0);
     expect(withRole("ba").length + withRole("bt").length).toBe(0);
     expect(withRole("s").length).toBe(0);
-    expect(document.documentElement.hasAttribute("data-darkr")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-nero")).toBe(false);
   });
 
   it("supports live theme changes without layering styles", () => {
@@ -92,9 +92,9 @@ describe("ThemeEngine", () => {
     engine.apply(config({ mode: "dark", darkBackground: 10 }));
     engine.apply(config({ mode: "sepia", sepiaIntensity: 80 }));
     engine.flush();
-    expect(document.querySelectorAll("style#darkr-theme-styles")).toHaveLength(1);
-    expect(document.querySelector("#darkr-theme-styles")?.textContent).toContain("--darkr-bg:");
-    expect(document.documentElement.style.getPropertyValue("--darkr-bg")).toBe("");
+    expect(document.querySelectorAll("style#nero-theme-styles")).toHaveLength(1);
+    expect(document.querySelector("#nero-theme-styles")?.textContent).toContain("--nero-bg:");
+    expect(document.documentElement.style.getPropertyValue("--nero-bg")).toBe("");
     expect(hasRole(document.getElementById("card")!, "s")).toBe(true);
   });
 
@@ -121,7 +121,7 @@ describe("ThemeEngine", () => {
     engine.flush();
     expect(hasRole(card, "s")).toBe(true);
     expect(engine.paletteValue(card, "s") ?? "").not.toBe("");
-    expect(card.getAttribute("data-darkr-ignore")).toBeNull();
+    expect(card.getAttribute("data-nero-ignore")).toBeNull();
   });
 
   it("cleans semantic attributes in grayscale mode and only uses the filter", () => {
@@ -130,20 +130,20 @@ describe("ThemeEngine", () => {
     engine.flush();
     engine.apply(config({ mode: "grayscale", grayscaleIntensity: 100 }));
     engine.flush();
-    expect(document.documentElement.getAttribute("data-darkr") === "grayscale").toBe(true);
-    expect(document.documentElement.getAttribute("data-darkr") === "semantic").toBe(false);
+    expect(document.documentElement.getAttribute("data-nero") === "grayscale").toBe(true);
+    expect(document.documentElement.getAttribute("data-nero") === "semantic").toBe(false);
     expect(withRole("s")).toHaveLength(0);
-    expect(document.querySelector("#darkr-theme-styles")?.textContent).toContain("grayscale");
+    expect(document.querySelector("#nero-theme-styles")?.textContent).toContain("grayscale");
   });
 
   it("leaves an existing dark page alone but allows grayscale", () => {
     loadFixture("dark");
     engine.apply(config({ mode: "dark" }));
     engine.flush();
-    expect(document.documentElement.hasAttribute("data-darkr")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-nero")).toBe(false);
     expect(engine.status.nativeDark).toBe(true);
     engine.apply(config({ mode: "grayscale", grayscaleIntensity: 100 }));
-    expect(document.documentElement.getAttribute("data-darkr") === "grayscale").toBe(true);
+    expect(document.documentElement.getAttribute("data-nero") === "grayscale").toBe(true);
   });
 
   it("themes elements inserted after initial load in a batched pass", async () => {
@@ -179,11 +179,11 @@ describe("ThemeEngine", () => {
     shadow.innerHTML = "<div id='shadow-panel' style='background:#fff;color:#222'>Shadow</div>";
     engine.apply(config({ mode: "dark" }));
     engine.flush();
-    expect(shadow.querySelector("[data-darkr-shadow-style]")).not.toBeNull();
-    expect(host.hasAttribute("data-darkr-shadow")).toBe(true);
+    expect(shadow.querySelector("[data-nero-shadow-style]")).not.toBeNull();
+    expect(host.hasAttribute("data-nero-shadow")).toBe(true);
     engine.clear();
-    expect(shadow.querySelector("[data-darkr-shadow-style]")).toBeNull();
-    expect(host.hasAttribute("data-darkr-shadow")).toBe(false);
+    expect(shadow.querySelector("[data-nero-shadow-style]")).toBeNull();
+    expect(host.hasAttribute("data-nero-shadow")).toBe(false);
   });
 
   it("uses the active palette for CSS variables", () => {
@@ -193,16 +193,16 @@ describe("ThemeEngine", () => {
     const tokens = buildThemeTokens(config({ mode: "warm", warmth: 60 }));
     expect(tokens).not.toBeNull();
     if (!tokens) return;
-    const sheet = document.querySelector("#darkr-theme-styles")?.textContent ?? "";
-    expect(sheet).toContain("--darkr-scheme: light;");
-    expect(parseCssColor(sheet.match(/--darkr-bg: ([^;]+);/)?.[1] ?? "")).not.toBeNull();
+    const sheet = document.querySelector("#nero-theme-styles")?.textContent ?? "";
+    expect(sheet).toContain("--nero-scheme: light;");
+    expect(parseCssColor(sheet.match(/--nero-bg: ([^;]+);/)?.[1] ?? "")).not.toBeNull();
   });
 
   it("does nothing in Original mode", () => {
     loadFixture("article");
     engine.apply(config({ mode: "original" }));
-    expect(document.documentElement.hasAttribute("data-darkr")).toBe(false);
-    expect(document.getElementById("darkr-theme-styles")).toBeNull();
+    expect(document.documentElement.hasAttribute("data-nero")).toBe(false);
+    expect(document.getElementById("nero-theme-styles")).toBeNull();
   });
 
   it("does not rewrite images or SVG", () => {
@@ -232,11 +232,11 @@ describe("ThemeEngine", () => {
     engine.apply(config({ mode: "dark" }));
     engine.flush();
     engine.suspend();
-    expect(document.querySelector("#darkr-theme-styles")).not.toBeNull();
+    expect(document.querySelector("#nero-theme-styles")).not.toBeNull();
     engine.resume();
     engine.flush();
-    expect(document.documentElement.getAttribute("data-darkr") === "semantic").toBe(true);
-    expect(document.querySelector("#darkr-theme-styles")).not.toBeNull();
+    expect(document.documentElement.getAttribute("data-nero") === "semantic").toBe(true);
+    expect(document.querySelector("#nero-theme-styles")).not.toBeNull();
   });
 
   it("watches the page again after a BFCache restore", async () => {
@@ -256,9 +256,9 @@ describe("ThemeEngine", () => {
     engine.flush();
     expect(hasRole(added, "s")).toBe(true);
     // ...and page code removing the style sheet is still healed.
-    document.querySelector("#darkr-theme-styles")?.remove();
+    document.querySelector("#nero-theme-styles")?.remove();
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(document.querySelector("#darkr-theme-styles")).not.toBeNull();
+    expect(document.querySelector("#nero-theme-styles")).not.toBeNull();
   });
 
   it("re-reads cloned content instead of trusting the marks it was copied with", async () => {
@@ -286,13 +286,13 @@ describe("ThemeEngine", () => {
     loadFixture("article");
     engine.apply(config({ mode: "dark", darkBackground: 0 }));
     engine.flush();
-    expect(document.querySelector("#darkr-theme-styles")?.textContent).toContain(
-      "--darkr-bg: #000000;",
+    expect(document.querySelector("#nero-theme-styles")?.textContent).toContain(
+      "--nero-bg: #000000;",
     );
-    expect(document.querySelector("#darkr-theme-styles")?.textContent).toContain(
-      "background-color: var(--darkr-bg) !important",
+    expect(document.querySelector("#nero-theme-styles")?.textContent).toContain(
+      "background-color: var(--nero-bg) !important",
     );
-    expect(document.querySelector("#darkr-theme-styles")?.textContent).toContain("--darkr-raised");
+    expect(document.querySelector("#nero-theme-styles")?.textContent).toContain("--nero-raised");
   });
 
   it("preserves accent hue on coloured surfaces", () => {
@@ -368,9 +368,9 @@ describe("ThemeEngine", () => {
   });
 
   /**
-   * jsdom does not apply Darkr's `!important` attribute rules, so emulate what a
+   * jsdom does not apply Nero's `!important` attribute rules, so emulate what a
    * browser does: an element carrying our surface attribute reports the mapped
-   * (dark) background. Reads that forget to strip Darkr first get this value.
+   * (dark) background. Reads that forget to strip Nero first get this value.
    */
   function emulateContamination(): void {
     const real = window.getComputedStyle.bind(window);
@@ -379,7 +379,7 @@ describe("ThemeEngine", () => {
       pseudo?: string | null,
     ) => {
       const style = real(element, pseudo);
-      const semantic = document.documentElement.getAttribute("data-darkr") === "semantic";
+      const semantic = document.documentElement.getAttribute("data-nero") === "semantic";
       if (!semantic || !hasRole(element, "s")) {
         return style;
       }
@@ -399,7 +399,7 @@ describe("ThemeEngine", () => {
       queuedElements: Set<Element>;
     };
 
-  it("re-inspects a moved element from its author colors, not Darkr's override", async () => {
+  it("re-inspects a moved element from its author colors, not Nero's override", async () => {
     loadFixture("article");
     emulateContamination();
     engine.apply(config({ mode: "dark" }));
@@ -426,7 +426,7 @@ describe("ThemeEngine", () => {
     card.classList.add("night");
     await new Promise((resolve) => setTimeout(resolve, 120));
     engine.flush();
-    // 16 = #101820 read cleanly; 20 would mean Darkr's own override was read.
+    // 16 = #101820 read cleanly; 20 would mean Nero's own override was read.
     expect(internals().inspections.get(card)?.background?.r).toBe(16);
     expect(engine.paletteValue(card, "s") ?? "").not.toBe(before);
   });
@@ -448,7 +448,7 @@ describe("ThemeEngine", () => {
     expect(internals().queuedElements.size).toBeLessThan(5);
   });
   describe("native dark override", () => {
-    const themed = () => document.documentElement.hasAttribute("data-darkr");
+    const themed = () => document.documentElement.hasAttribute("data-nero");
 
     it("leaves a natively dark page untouched by default", () => {
       loadFixture("dark");
@@ -462,7 +462,7 @@ describe("ThemeEngine", () => {
       engine.apply(config({ mode: "dark" }), { overrideNativeDark: true });
       engine.flush();
       expect(themed()).toBe(true);
-      expect(document.documentElement.getAttribute("data-darkr") === "semantic").toBe(true);
+      expect(document.documentElement.getAttribute("data-nero") === "semantic").toBe(true);
       expect(engine.status.nativeDark).toBe(true);
     });
 

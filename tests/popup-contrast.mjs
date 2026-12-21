@@ -159,7 +159,7 @@ for (const [statusName, status] of Object.entries(statuses)) {
         const page = await browser.newPage({ viewport: { width: 340, height: 600 } });
         await page.addInitScript(
           ({ preferences, status }) => {
-            const store = { "darkr.preferences.v1": preferences, "darkr.onboarding.v1": true };
+            const store = { "nero.preferences.v1": preferences, "nero.onboarding.v1": true };
             window.chrome = {
               storage: {
                 local: {
@@ -171,7 +171,7 @@ for (const [statusName, status] of Object.entries(statuses)) {
               tabs: {
                 query: async () => [{ id: 1, url: "https://example.com/page" }],
                 sendMessage: async (_i, m) =>
-                  m.type === "darkr:get-status" ? status : { ok: true },
+                  m.type === "nero:get-status" ? status : { ok: true },
               },
               runtime: {
                 openOptionsPage: async () => {},

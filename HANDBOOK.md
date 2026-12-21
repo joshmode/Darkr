@@ -1,13 +1,13 @@
-# Darkr — agent handbook
+# Nero — agent handbook
 
-You are picking up Darkr 2.0.0, a Manifest V3 browser extension that restyles web pages (Dark, Sepia, Grayscale, Warm Light). Your job is to take it from "works on the test fixtures" to release quality. Read `findings.md` first; this handbook refers to its IDs (E-01, U-02, …) and tells you what to do about them and in what order.
+You are picking up Nero 2.0.0, a Manifest V3 browser extension that restyles web pages (Dark, Sepia, Grayscale, Warm Light). Your job is to take it from "works on the test fixtures" to release quality. Read `findings.md` first; this handbook refers to its IDs (E-01, U-02, …) and tells you what to do about them and in what order.
 
 ## 1. Ground rules
 
 1. **No network requests, ever.** The extension's public promise is that it makes none. Do not add `fetch`, remote fonts, analytics, or any feature that needs them. If a task seems to require one, stop and ask the owner.
 2. **Permissions stay at `storage` plus http/https host access** unless a task below names an addition (`scripting`, `commands`). Any other new permission needs the owner's approval because it triggers store re-review.
 3. **Test first.** Every bug fix starts with a failing test that reproduces it in a real browser (section 4). The existing suite passed while E-01 shipped; a fix without a browser test is not done.
-4. **Do not write to pages more than necessary.** Each attribute or inline style Darkr adds is visible to the page, can be serialised by it, and can be fought by it. Prefer stylesheet rules over per-element writes.
+4. **Do not write to pages more than necessary.** Each attribute or inline style Nero adds is visible to the page, can be serialised by it, and can be fought by it. Prefer stylesheet rules over per-element writes.
 5. **Stored preferences are user data.** Never change the meaning of an existing field. Schema changes go through a versioned migration with a unit test that loads a v1 payload.
 6. **This repository is public.** Do not commit anything from the private Apple repository, signing material, or personal details. Commit only when the owner asks; work on a branch, not `main`.
 7. **Safari consumes these sources** through a private repository's `extension/` submodule. You cannot test Safari from here. When you use an API with uneven support (listed in section 8), feature-detect it, keep a fallback, and record it in the hand-off notes.
@@ -29,7 +29,7 @@ You are picking up Darkr 2.0.0, a Manifest V3 browser extension that restyles we
 | `tests/e2e.mjs` | Playwright script that loads the built extension in Chromium |
 | `build.mjs` | esbuild bundling; env vars let the Safari host reuse it |
 
-Preferences live under one `storage.local` key, `darkr.preferences.v1`: a master `enabled` flag, `autoMode`, a global `overrideNativeDark`, `defaults` (a `ThemeConfig`), and `sites` keyed by exact hostname, each with a `policy` (`auto` / `allow` / `block`), optional `overrides`, optional `overrideNativeDark`.
+Preferences live under one `storage.local` key, `nero.preferences.v1`: a master `enabled` flag, `autoMode`, a global `overrideNativeDark`, `defaults` (a `ThemeConfig`), and `sites` keyed by exact hostname, each with a `policy` (`auto` / `allow` / `block`), optional `overrides`, optional `overrideNativeDark`.
 
 ## 3. Commands
 
@@ -64,8 +64,8 @@ npm run test:perf
 | --- | --- | --- |
 | E-01 | `body{background:#f4f4f4;color:#111}`; `<header>` and `.card` with `background:#fff`; text in `span`, `h2`, `p`, and a `.muted{color:#666}` paragraph | On fresh load, every text element ≥ 4.5:1 against its card; muted text is dimmer than primary |
 | E-02 | `.textLayer span{position:absolute;color:transparent}` over a `<canvas>`; a heading with `background-clip:text;color:transparent`; a paragraph with `color:rgba(0,0,0,.4)` | Computed alpha of the first two stays 0; the third keeps alpha < 1 |
-| E-03 | Top page served on `127.0.0.1` embedding the E-02 page from `localhost` (same server, two hostnames); also a `srcdoc` iframe | Top host set to `block` → iframe root has no `darkr-active`. Top host themed → `srcdoc` iframe is themed |
-| E-04 | `<div contenteditable="true">` containing a coloured `<p>` and a `<div style="background:#fff">` | `innerHTML` contains neither `data-darkr` nor `--darkr` |
+| E-03 | Top page served on `127.0.0.1` embedding the E-02 page from `localhost` (same server, two hostnames); also a `srcdoc` iframe | Top host set to `block` → iframe root has no `nero-active`. Top host themed → `srcdoc` iframe is themed |
+| E-04 | `<div contenteditable="true">` containing a coloured `<p>` and a `<div style="background:#fff">` | `innerHTML` contains neither `data-nero` nor `--nero` |
 | E-05 | `.anim{background:#fff}` with a `requestAnimationFrame` loop setting `style.transform` | Over 120 frames the element's computed background is never the author white |
 | E-06 | 12,000 `.card{background:#fafafa;border:1px solid #ddd}` each with a `<p>` | After settling, cards 5, 6,000 and 11,000 are all dark with ≥ 4.5:1 text |
 | E-07 | Transparent fixed `role="dialog"` overlay; `<a class="btn">` white on `#1a73e8`; transparent `<input>` inside a `.pill{background:#f1f3f4}` | Overlay stays transparent; button keeps a blue-family background with ≥ 4.5:1 text that is not the link token; input background equals the pill's |
@@ -73,7 +73,7 @@ npm run test:perf
 | E-09 | `background-image:linear-gradient(#fff,#eee)` block; `background:rgba(255,255,255,.7)` bar; dark text in each | Text ≥ 4.5:1 against what is actually painted behind it |
 | E-10 | `.menu{display:none;background:#fff}` shown by `.nav:hover .menu` | After hover, menu background is dark and text ≥ 4.5:1 |
 | E-11 | Any themed page under `page.emulateMedia({media:"print"})` | Body background and text colours equal the author's |
-| E-12 | Themed page; run `document.documentElement.className="x"`; separately remove `#darkr-theme-styles` | Theme is back within 500 ms in both cases |
+| E-12 | Themed page; run `document.documentElement.className="x"`; separately remove `#nero-theme-styles` | Theme is back within 500 ms in both cases |
 | E-15 | Inline `<svg>` with `<path fill="#111">` | Path is visibly lighter than the page background |
 
 **0.3 CI.** Add a GitHub Actions workflow running `npm ci`, `npm run check`, and the e2e suite with Playwright's Chromium on pull requests and `main`.
@@ -98,9 +98,9 @@ Work in this order. Each task is one pull request with its Phase 0 test turning 
 
 **A7 · Screen only, and stand down for forced colours (E-11, E-21).** Wrap the whole generated sheet in `@media screen`. Under `forced-colors: active`, apply nothing.
 
-**A8 · Self-healing root state (E-12, E-13).** Mark the active state with a `data-darkr` attribute on `<html>` rather than classes, and watch the root for attribute changes. If Darkr's attribute or stylesheet goes missing while a theme should be active, restore it. On root or body `class` / `data-theme` / `data-color-mode` / `style` changes, re-run native-dark detection (debounced, with Darkr's rules off) and switch between theming and standing down accordingly.
+**A8 · Self-healing root state (E-12, E-13).** Mark the active state with a `data-nero` attribute on `<html>` rather than classes, and watch the root for attribute changes. If Nero's attribute or stylesheet goes missing while a theme should be active, restore it. On root or body `class` / `data-theme` / `data-color-mode` / `style` changes, re-run native-dark detection (debounced, with Nero's rules off) and switch between theming and standing down accordingly.
 
-**A9 · Gradients, translucency, revealed content (E-09, E-10).** Minimum bar for this phase: if an element has a gradient `background-image` or a translucent background that Darkr is not remapping, do not lighten text inside it (treat its own colours as the surface). Inspect hidden elements as well as visible ones so CSS-revealed menus are already mapped; add `aria-expanded`, `aria-hidden` and `data-state` to the observed attributes. Full gradient remapping belongs to Phase B.
+**A9 · Gradients, translucency, revealed content (E-09, E-10).** Minimum bar for this phase: if an element has a gradient `background-image` or a translucent background that Nero is not remapping, do not lighten text inside it (treat its own colours as the surface). Inspect hidden elements as well as visible ones so CSS-revealed menus are already mapped; add `aria-expanded`, `aria-hidden` and `data-state` to the observed attributes. Full gradient remapping belongs to Phase B.
 
 **A10 · Hostname edge cases (E-24).** When a hostname fails normalisation, the content script must not theme a page the popup cannot control. Either accept underscores in labels or treat an unkeyable host as unavailable in both places.
 
@@ -108,9 +108,9 @@ Work in this order. Each task is one pull request with its Phase 0 test turning 
 
 Do this after Phase A is green; the Phase 0 tests are the regression net.
 
-**B1 · Two-phase batches (E-14, E-17).** Each batch: (1) switch Darkr's rules off once, read every computed value needed for the batch, switch them back on; (2) compute; (3) write. No `getComputedStyle` between writes. Delete `tokenColorFromVariable`; if jsdom needs help, put the shim in `tests/setup.ts`, not in `src/`.
+**B1 · Two-phase batches (E-14, E-17).** Each batch: (1) switch Nero's rules off once, read every computed value needed for the batch, switch them back on; (2) compute; (3) write. No `getComputedStyle` between writes. Delete `tokenColorFromVariable`; if jsdom needs help, put the shim in `tests/setup.ts`, not in `src/`.
 
-**B2 · Palette indexing.** Replace per-element inline custom properties with a palette: a `Map` from `(role, author colour, surface index)` to an entry number. Elements get one attribute, for example `data-darkr="s12 t40 b7"`; the stylesheet holds one rule per entry using `[data-darkr~="s12"]`. A config change recomputes entries and rewrites the sheet without touching elements. Memoise the mapping functions by input string. Prefer `adoptedStyleSheets` for the document and shadow roots when a constructed sheet can be adopted from the content-script world (verify in Chrome 109 and note Safari as unverified); otherwise keep the `<style>` element.
+**B2 · Palette indexing.** Replace per-element inline custom properties with a palette: a `Map` from `(role, author colour, surface index)` to an entry number. Elements get one attribute, for example `data-nero="s12 t40 b7"`; the stylesheet holds one rule per entry using `[data-nero~="s12"]`. A config change recomputes entries and rewrites the sheet without touching elements. Memoise the mapping functions by input string. Prefer `adoptedStyleSheets` for the document and shadow roots when a constructed sheet can be adopted from the content-script world (verify in Chrome 109 and note Safari as unverified); otherwise keep the `<style>` element.
 
 **B3 · Scheduling without a cap (E-06).** Remove `MAX_TRACKED_ELEMENTS` as a hard stop. Process what is in or near the viewport first (an `IntersectionObserver` on coarse container blocks is enough), then the rest in idle time. Hold element records in a `WeakMap` so detached nodes need no pruning. Replace the array copy in `processQueuedBatch` with an iterator. Target: the 12,000-card fixture fully themed, no long task over 50 ms after first paint, in `tests/performance.mjs`.
 
@@ -127,12 +127,12 @@ Do this after Phase A is green; the Phase 0 tests are the regression net.
 The owner has asked for a real overhaul, not a reskin. The decisions marked ★ in section 9 change this phase; get answers before building.
 
 **C1 · One clear model (U-01, U-02, U-03).**
-- Popup top row: a single large switch, "Darkr on this site". Off = today's `block`. On = themed.
+- Popup top row: a single large switch, "Nero on this site". Off = today's `block`. On = themed.
 - Below it, a scope control: **This site / All sites**. It decides whether the mode and sliders edit the site override or the global defaults. Default to All sites until the user picks This site for a host; show "Customised for this site · Reset" when an override exists.
 - Global pause moves to the footer ("Pause everywhere") and the toolbar context menu.
 - Remove Original from the mode list; off is the switch. Migrate stored `mode: "original"` site overrides to `policy: "block"` and a global default of Original to `enabled: false`.
 - "Always (even when paused)" and "follow system appearance" move to Settings.
-- When the site is off or Darkr is paused, collapse the appearance controls instead of leaving them enabled.
+- When the site is off or Nero is paused, collapse the appearance controls instead of leaving them enabled.
 
 **C2 · Popup visual pass (U-05, U-06, U-09).** Minimum text 11 px, body 13 px; minimum target 28 px high (24 px absolute floor). Keep the popup chrome on one stable dark palette and show the page result in a small preview strip (surface, text, link, muted) driven by the theme tokens. Let height follow content up to the browser's limit; no inner scroll in the common case. Use the `frontend-design` and `design:accessibility-review` skills if available, and keep `tests/popup-contrast.mjs` passing or replace it with an axe run.
 
@@ -144,7 +144,7 @@ The owner has asked for a real overhaul, not a reskin. The decisions marked ★ 
 
 **C6 · Settings page (U-13, U-14, U-15).** Rename the defaults section "Default appearance". Show only the active mode's sliders, with a live preview panel. Site rules: search box, inline error text for invalid input, "include subdomains" option if the owner approves ★. Add a master switch, export/import (JSON file, validated through `normalizePreferences`), and links to the privacy policy, source and issue tracker. Replace `window.confirm` and the un-undoable "Restore defaults" with an inline undo.
 
-**C7 · Welcome page (U-12).** A dedicated `welcome.html` opened on install: what Darkr does in one sentence, a live sample that responds to the mode buttons, how to pin the icon, the shortcut, the privacy promise, and a "reload open tabs" note if B6's injection is not adopted.
+**C7 · Welcome page (U-12).** A dedicated `welcome.html` opened on install: what Nero does in one sentence, a live sample that responds to the mode buttons, how to pin the icon, the shortcut, the privacy promise, and a "reload open tabs" note if B6's injection is not adopted.
 
 ## 8. Phase D — release
 
@@ -170,8 +170,8 @@ Ask these up front; do not guess.
 ## 10. Definition of done
 
 - Every Phase 0 test passes, along with `npm run check`, in CI.
-- No fixture element themed by Darkr falls below 4.5:1 for body text.
-- No `data-darkr` or `--darkr` text appears inside editable content or in copied HTML from the fixtures.
+- No fixture element themed by Nero falls below 4.5:1 for body text.
+- No `data-nero` or `--nero` text appears inside editable content or in copied HTML from the fixtures.
 - `tests/performance.mjs` shows no regression in startup time and meets the B3 target.
 - The D4 manual matrix is recorded in the pull request with what was checked and what was not.
 - `findings.md` is updated: each ID marked fixed (with the commit), deferred (with the reason), or rejected.

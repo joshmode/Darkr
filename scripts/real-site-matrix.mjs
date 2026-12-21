@@ -33,7 +33,7 @@ const sites = [
   ["pdfjs-viewer-iframe", embed],
 ];
 
-const profile = await mkdtemp(join(tmpdir(), "darkr-matrix-"));
+const profile = await mkdtemp(join(tmpdir(), "nero-matrix-"));
 const context = await chromium.launchPersistentContext(profile, {
   channel: "chromium",
   headless: true,
@@ -84,7 +84,7 @@ function audit() {
       });
   }
   return {
-    themed: document.documentElement.hasAttribute("data-darkr"),
+    themed: document.documentElement.hasAttribute("data-nero"),
     bodyBackground: getComputedStyle(document.body ?? document.documentElement).backgroundColor,
     judged,
     belowThree: bad.length,

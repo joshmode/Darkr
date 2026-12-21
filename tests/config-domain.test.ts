@@ -135,7 +135,7 @@ describe("site policy semantics", () => {
   const base = normalizePreferences(null);
   const paused = setMasterEnabled(base, false);
 
-  it("Always themes even while Darkr is paused; Never never does", () => {
+  it("Always themes even while Nero is paused; Never never does", () => {
     const always = setSitePolicy(paused, "example.com", "allow");
     expect(resolveAppearance(always, "example.com").enabled).toBe(true);
     expect(resolveAppearance(always, "other.example").enabled).toBe(false);

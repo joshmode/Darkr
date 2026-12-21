@@ -52,12 +52,12 @@ Load `dist/chrome-extension` unpacked and check:
 | Native dark site | Page is left untouched |
 | Restricted page | Popup explains access limitation and offers Reload |
 | PDF.js viewer in an iframe | No doubled text; the site's Never rule reaches the frame |
-| Webmail composer / CMS editor | Sent or saved HTML contains no `data-darkr` or `--darkr` |
+| Webmail composer / CMS editor | Sent or saved HTML contains no `data-nero` or `--nero` |
 | Print preview | Page prints with the author's colours |
-| Site with a dark-mode toggle | Darkr stands down / returns within a second of the toggle |
+| Site with a dark-mode toggle | Nero stands down / returns within a second of the toggle |
 | PDF.js viewer (mozilla.github.io/pdf.js) | Toolbar icons visible; annotation fields, ink and FreeText readable on the white page; find highlights keep their colour |
 | Diagram (Mermaid, draw.io) | Node text readable on its node |
-| Extension update with a themed tab open | Reload the unpacked extension: one Darkr sheet, tab still themed, no reload needed |
+| Extension update with a themed tab open | Reload the unpacked extension: one Nero sheet, tab still themed, no reload needed |
 
 Also verify:
 
@@ -65,7 +65,7 @@ Also verify:
 - The popup reflects the active page after navigation.
 - Settings persist across browser restarts.
 - Per-domain overrides do not leak to subdomains unless Include subdomains is ticked.
-- Turning Darkr off for a site removes Darkr attributes, styles, and observers.
+- Turning Nero off for a site removes Nero attributes, styles, and observers.
 - A blocked site or paused extension is never themed, even while moving
   popup sliders.
 - Reduced Motion does not introduce animation problems.

@@ -26,10 +26,10 @@ function showMode(mode: AppearanceMode): void {
   // neutral light page with the filter's desaturated palette.
   const palette = variables
     ? {
-        bg: variables["--darkr-bg"],
-        text: variables["--darkr-text"],
-        link: variables["--darkr-link"],
-        muted: variables["--darkr-muted"],
+        bg: variables["--nero-bg"],
+        text: variables["--nero-text"],
+        link: variables["--nero-link"],
+        muted: variables["--nero-muted"],
       }
     : { bg: "#ececec", text: "#151515", link: "#3a3a3a", muted: "#555555" };
   sample.style.setProperty("--sample-bg", palette.bg ?? "");

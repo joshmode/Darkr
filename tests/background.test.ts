@@ -55,7 +55,7 @@ describe("background commands", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(set).toHaveBeenCalledTimes(1);
     const [items] = set.mock.calls[0] as unknown as [Record<string, { enabled: boolean }>];
-    expect(items["darkr.preferences.v1"]?.enabled).toBe(false);
+    expect(items["nero.preferences.v1"]?.enabled).toBe(false);
   });
 
   it("turns a site on with the shortcut while the system is light", async () => {
@@ -63,13 +63,13 @@ describe("background commands", () => {
     // is off without a rule; the shortcut must turn it on (Always), not Never.
     const stored = { schemaVersion: 2, enabled: true, autoMode: "system", sites: {} };
     const set = vi.fn(async () => undefined);
-    const get = vi.fn(async () => ({ "darkr.preferences.v1": stored }));
+    const get = vi.fn(async () => ({ "nero.preferences.v1": stored }));
     const listeners = await loadBackground({ get, set }, async () => ({ systemDark: false }));
     listeners.command?.("toggle-site");
     await new Promise((resolve) => setTimeout(resolve, 0));
     const [items] = set.mock.calls[0] as unknown as [
       Record<string, { sites: Record<string, { policy: string }> }>,
     ];
-    expect(items["darkr.preferences.v1"]?.sites["example.com"]?.policy).toBe("allow");
+    expect(items["nero.preferences.v1"]?.sites["example.com"]?.policy).toBe("allow");
   });
 });
