@@ -1,6 +1,7 @@
 import {
   clearSiteAppearance,
   getSiteRule,
+  matchSiteRule,
   matchSiteRuleHost,
   hostnamePreferenceKey,
   normalizePreferences,
@@ -20,8 +21,8 @@ import {
   hostnameFromUrl,
 } from "../shared/extension-api";
 import {
-  loadPreferences,
   preferencesFromStorageChange,
+  readPreferences,
   type StorageAreaLike,
   savePreferences as writePreferences,
 } from "../shared/preferences";
@@ -275,7 +276,8 @@ function renderStatus(): void {
     ? t("popupPauseEverywhere", "Pause everywhere")
     : t("popupResume", "Resume everywhere");
 
-  const skipFrames = getSiteRule(preferences, app.hostname)?.skipFrames === true;
+  // Inherited from a parent rule that includes subdomains, as the page applies it.
+  const skipFrames = matchSiteRule(preferences, app.hostname)?.skipFrames === true;
   const showFrames = canChangePage && resolved.enabled;
   view.framesRow.hidden = !showFrames;
   view.framesHint.hidden = !showFrames;
@@ -503,7 +505,7 @@ view.framesToggle.addEventListener("click", async () => {
   if (!browser || !app.preferences || !app.hostname || !app.tabReachable) {
     return;
   }
-  const skip = getSiteRule(app.preferences, app.hostname)?.skipFrames !== true;
+  const skip = matchSiteRule(app.preferences, app.hostname)?.skipFrames !== true;
   app.preferences = setSiteSkipFrames(app.preferences, app.hostname, skip);
   await savePreferences(browser.storage.local, app.preferences);
   render();
@@ -585,9 +587,20 @@ async function initialize(): Promise<void> {
   }
 
   const [preferences, tab] = await Promise.all([
-    loadPreferences(browser.storage.local),
+    // A failed read must not show defaults: the first change would save them
+    // over every stored rule. Leave the controls inert and say so instead.
+    readPreferences(browser.storage.local).catch(() => null),
     getActiveTab(browser),
   ]);
+  if (!preferences) {
+    view.siteToggle.disabled = true;
+    view.appearance.hidden = true;
+    view.hostStatus.textContent = t(
+      "loadError",
+      "Couldn’t load your settings. Close and reopen to try again.",
+    );
+    return;
+  }
   app.preferences = preferences;
   app.hostname = hostnamePreferenceKey(hostnameFromUrl(tab?.url));
   app.tabId = tab?.id;
