@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.1.0 - 2026-12-22
 
 ### Changed
 - Darkr is now **Nero**, with a new crescent logo, icons and wordmark.
@@ -23,8 +23,6 @@
 - Settings accepts internationalised hostnames such as bücher.de (L-06).
 - Content cloned from a themed part of the page is read from the author's
   colours, not re-mapped from Darkr's (L-07).
-
-## 2.1.0 - 2026-12-15
 
 ### Fixed (production-readiness review)
 - **Updating the extension no longer breaks open tabs (R-01).** The newly

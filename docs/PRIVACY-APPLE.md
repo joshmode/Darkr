@@ -77,4 +77,4 @@ If Nero's data practices ever change — for example, if you are offered an opti
 
 ## Contact
 
-Questions about this policy: **[contact email — add before publishing]**. You can also use the project's [GitHub issue tracker](https://github.com/joshmode/Darkr/issues); please do not include sensitive personal information in a public issue.
+Questions about this policy: [joshua.lfc@proton.me](mailto:joshua.lfc@proton.me). You can also use the project's [GitHub issue tracker](https://github.com/joshmode/Darkr/issues); please do not include sensitive personal information in a public issue.
