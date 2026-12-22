@@ -43,12 +43,6 @@ body {
   min-width: 0;
 }
 
-.brand-mark {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-}
-
 .wordmark {
   display: block;
   width: 64px;

@@ -1,6 +1,6 @@
 # Store listing copy (draft)
 
-**Name:** Nero
+**Name:** Nero Reader (store listings, toolbar tooltip and extension name; "Nero" for short in copy)
 
 **Summary (132 characters max):**
 A calm, local-first reading theme for the web. No account, tracking, or network requests.
