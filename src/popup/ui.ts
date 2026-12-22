@@ -383,7 +383,10 @@ async function persistPreview(): Promise<void> {
     return;
   }
   const saving = app.preview;
-  if (effectiveScope() === "all") {
+  // Stay on this scope: a site edited back to the defaults loses its rule, and
+  // the next change must not spill over to every site.
+  app.scope = effectiveScope();
+  if (app.scope === "all") {
     app.preferences = setDefaultAppearance(app.preferences, saving);
   } else if (app.hostname) {
     app.preferences = setSiteAppearance(app.preferences, customisingHost() ?? app.hostname, saving);
@@ -634,7 +637,11 @@ async function initialize(): Promise<void> {
     }
     // Our own write echoes back through storage. Treating it as an outside
     // change would drop a newer in-flight preview.
-    if (app.written.includes(JSON.stringify(updated))) {
+    const echo = app.written.indexOf(JSON.stringify(updated));
+    if (echo >= 0) {
+      // Echoes arrive in order, so this one and any before it are done. Kept
+      // longer, they would hide an outside change back to the same settings.
+      app.written.splice(0, echo + 1);
       return;
     }
     app.preferences = updated;

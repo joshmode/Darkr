@@ -267,6 +267,30 @@ Reviewed at `be62cab`. `npm run check` (typecheck, Biome, unit tests, package, m
 **Also updated:** the E-06 and E-15 statuses above (tasks B3 and B4 were already done), and two misplaced doc comments.
 
 **Left open (owner's call or needs a browser):**
-- `docs/PRIVACY-APPLE.md` still has the placeholder "[contact email — add before publishing]".
 - `state-rules.ts` re-emits hover colours from inside `@container` rules without the container condition, and skips nested (`&:hover`) rules. Rare; not changed.
 - The browser suites and the D4 real-site matrix need a machine with Chromium.
+
+---
+
+## 8. Pre-launch review, December 2026 (2.1.0 on `main`)
+
+Reviewed at `9c5fc39` with the full browser suites. Everything passed except the speed budgets noted below, so each bug here was one the suites did not cover. All were reproduced in Chromium first. The cases in `tests/e2e/launch.cases.mjs` (and N-02 in `ui.cases.mjs`) fail on `9c5fc39` and pass now, except where noted.
+
+| ID | Pri | Bug | Cause and fix |
+| --- | --- | --- | --- |
+| N-01 | P1 | Grayscale mode did nothing. | The filter used a variable defined only for the other modes. The amount is now written into the rule, and embedded frames are not filtered a second time. |
+| N-02 | P1 | In the popup, setting a site back to the default look removed its rule, and the next change edited the defaults for **every** site. | The popup recomputed its scope from the stored rule. The scope now stays where the reader left it. |
+| N-03 | P1 | On pages that fade their colours, Nero turned itself off after a class change on `<body>`, elements flashed from light to dark, and repeated reads drifted darker. | During a CSS transition the browser reports the colour being faded from. Colour transitions are ended around reads and writes; all others keep running. |
+| N-04 | P1 | Transparent frames were painted solid; a full-page overlay frame hid the whole page. | A frame with no background of its own stays transparent, and the `<iframe>` element's own background is mapped. |
+| N-05 | P1 | Hover backgrounds given as `white`, `var(…)` or from a cross-origin sheet stayed light under light text. | Named colours are resolved; other highlights are mapped when they appear. |
+| N-06 | P1 | Light text on light gradients (on `<body>`, or with `oklch()` stops). | All colour syntaxes are read, and a page gradient is replaced by the page colour. Gradients now count for native-dark detection. |
+| N-07 | P1 | Style sheets arriving after load left white cards with light text. | A new or newly enabled sheet re-reads the page, at most every 2 s. |
+| N-08 | P2 | `-webkit-text-fill-color` left dark text on dark. | Sampled and mapped as the text colour. |
+| N-09 | P2 | Uncaught error, and no theming, on XML feeds and on pages holding elements of no known namespace. | Such elements have no inline style; that is now handled. Bare SVG and XML documents are skipped. |
+| N-10 | P2 | The toolbar's "off" badge was lost after Back. | The state is reported again when the page returns. Checked by hand; the suite runs with the back/forward cache off. |
+
+Changed from reading the code only, not reproduced: a prerendered page no longer reports its state for the tab that is still showing another page, and the popup accepts an outside change back to earlier settings.
+
+**Speed.** On the review machine B3 (longest task on a 12,000-card page, about 500 ms against a 250 ms budget) is over budget before and after, with no measurable difference between the two. R-17 varies around its 70 ms limit on both.
+
+**Left open:** nested (`&:hover`) and `@container` state rules (see section 7), and real Safari, which needs an Apple device.

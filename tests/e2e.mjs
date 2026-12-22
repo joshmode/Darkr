@@ -24,3 +24,4 @@ await import("./e2e/defects.cases.mjs");
 await import("./e2e/ui.cases.mjs");
 await import("./e2e/update.cases.mjs");
 await import("./e2e/review.cases.mjs");
+await import("./e2e/launch.cases.mjs");

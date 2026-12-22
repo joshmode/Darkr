@@ -2,7 +2,17 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
-import { assert, env, isThemed, newPage, poll, settle, test, waitThemed } from "./harness.mjs";
+import {
+  assert,
+  env,
+  isThemed,
+  newPage,
+  poll,
+  setPreferences,
+  settle,
+  test,
+  waitThemed,
+} from "./harness.mjs";
 
 const HOST = "127.0.0.1";
 const storedPreferences = () =>
@@ -66,6 +76,22 @@ test("popup: All sites edits the defaults, This site edits only this site", asyn
   assert.equal(await popup.locator('[data-scope="all"]').isDisabled(), true);
   await popup.click("#reset");
   await poll(storedPreferences, (p) => !p?.sites?.[HOST]?.overrides, { message: "reset" });
+});
+
+test("[N-02] popup: editing a site back to the defaults keeps editing that site", async () => {
+  const page = await newPage("/policy");
+  await settle(page);
+  await setPreferences({}, { [HOST]: { policy: "auto", overrides: { mode: "sepia" } } });
+  const popup = await openPopupFor(page);
+  // Dark is the default, so the site's rule has nothing left to say and goes.
+  await popup.click('[data-mode="dark"]');
+  await poll(storedPreferences, (p) => !p?.sites?.[HOST], { message: "rule dropped" });
+  assert.equal(await popup.locator('[data-scope="site"]').getAttribute("aria-checked"), "true");
+  await popup.click('[data-mode="grayscale"]');
+  await poll(storedPreferences, (p) => p?.sites?.[HOST]?.overrides?.mode === "grayscale", {
+    message: "site override",
+  });
+  assert.equal((await storedPreferences()).defaults.mode, "dark", "defaults untouched");
 });
 
 test("popup: Pause everywhere pauses and Resume brings it back", async () => {

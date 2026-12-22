@@ -44,8 +44,8 @@ const IGNORE_ATTRIBUTE = "data-nero-ignore";
 /**
  * Elements carry their themed colours as tokens in one `data-nero` attribute
  * (`s3` surface, `t7` text, `ba2` all borders, `bt4 bb5` single sides, `f1` fill,
- * `k1` stroke) plus the flags `l` (unstyled link), `h` (drop text-shadow) and
- * `u` (root of a region left as authored).
+ * `k1` stroke) plus the flags `l` (unstyled link), `h` (drop text-shadow), `w`
+ * (drop the text fill colour) and `u` (root of a region left as authored).
  * The root element uses the same attribute for the active state.
  */
 /** Attributes whose change can reveal, hide or recolour content. */
@@ -59,6 +59,8 @@ const OBSERVED_ATTRIBUTES = [
   "aria-expanded",
   "aria-hidden",
   "data-state",
+  // A sheet switched on after it loaded: <link media="print" onload="…">.
+  "media",
 ];
 const RESAMPLE_ATTRIBUTES = new Set(["class", "aria-expanded", "aria-hidden", "data-state"]);
 const ROOT_WATCHED_ATTRIBUTES = [ROOT_ATTRIBUTE, "class", "data-theme", "data-color-mode", "style"];
@@ -70,11 +72,15 @@ const REDETECT_MAX_WAIT_MS = 1500;
 const ROOT_STYLE_PROPERTIES = ["background-color", "background", "color", "color-scheme"];
 const SHADOW_SWEEP_DELAY_MS = 800;
 const STATE_SCAN_DELAY_MS = 300;
+/** Style sheets that keep arriving re-read the page at most this often. */
+const SHEET_RESAMPLE_GAP_MS = 2000;
 /** jsdom cannot compute pseudo-element styles (it logs "not implemented"). */
 const SAMPLE_PSEUDO = typeof navigator === "undefined" || !/jsdom/i.test(navigator.userAgent);
 const ELEMENT_ATTRIBUTE = "data-nero";
 const LINK_TOKEN = "l";
 const NO_SHADOW_TOKEN = "h";
+/** The author's `-webkit-text-fill-color` would paint over the mapped colour. */
+const FILL_TOKEN = "w";
 /** Root of a region left as authored (see regions.ts). */
 const UNMAPPED_TOKEN = "u";
 const BORDER_SIDES = [
@@ -89,6 +95,8 @@ const IDLE_SLICE_SIZE = 400;
 const NATIVE_DARK_THRESHOLD = 0.18;
 /** Boxes measured when working out what is in view. */
 const VIEWPORT_SCAN_LIMIT = 2500;
+/** Elements restyled when something is highlighted on hover or focus. */
+const STATE_RESTYLE_LIMIT = 60;
 /** Labelled SVG shapes lighter than this are darkened; darker ones stay. */
 const LIGHT_SHAPE = 0.4;
 /** Unlabelled shapes in a labelled drawing count as backgrounds above this. */
@@ -140,7 +148,6 @@ const SKIP_SUBTREES = new Set([
   "VIDEO",
   "AUDIO",
   "CANVAS",
-  "IFRAME",
   "OBJECT",
   "EMBED",
   "MATH",
@@ -198,6 +205,8 @@ interface InspectedElement {
     blendMode: string;
     /** A url() image that fills the box (cover/contain or repeated). */
     imageFill: boolean;
+    /** `-webkit-text-fill-color` where it hides `color`, else "". */
+    textFill: string;
   };
 }
 
@@ -274,6 +283,10 @@ const EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable="false"])';
 const DESIGN_MODE_ATTRIBUTE = "data-nero-designmode";
 /** Set on <html> when the page paints its own `url()` background on html/body. */
 const PAGE_IMAGE_ATTRIBUTE = "data-nero-pageimage";
+/** Set on <html> when html/body paint a gradient, which Nero replaces. */
+const PAGE_GRADIENT_ATTRIBUTE = "data-nero-pagegradient";
+/** Set on <html> of an embedded frame that shows the page behind it. */
+const PAGE_CLEAR_ATTRIBUTE = "data-nero-pageclear";
 
 /**
  * True for anything inside an editable region, except the region's own root.
@@ -366,7 +379,14 @@ function sampleStyle(style: CSSStyleDeclaration): InspectedElement["samples"] {
     iconMask: isIconMask(style),
     blendMode: style.mixBlendMode,
     imageFill: isImageFill(style),
+    textFill: visibleTextFill(style),
   };
+}
+
+/** The author's text fill colour when it is what the reader sees, else "". */
+function visibleTextFill(style: CSSStyleDeclaration): string {
+  const fill = style.webkitTextFillColor;
+  return fill && fill !== style.color && inspectableColor(fill) ? fill : "";
 }
 
 /**
@@ -378,7 +398,12 @@ const COLOR_BEARING_PROPERTY =
   /^(color|background(-.+)?|border(-(top|right|bottom|left))?-(color|style)|fill|stroke|opacity|display|visibility)$/;
 
 function inlineStyleSignature(element: Element): string {
-  const style = (element as HTMLElement).style;
+  // An element in no known namespace (the source of an XML page the browser
+  // displays, or a stray import) has no inline style at all.
+  const style = (element as Partial<HTMLElement>).style;
+  if (!style) {
+    return "";
+  }
   return Array.from(style)
     .filter((property) => COLOR_BEARING_PROPERTY.test(property))
     .map((property) => `${property}:${style.getPropertyValue(property)}`)
@@ -417,15 +442,25 @@ function samplesEqual(
     left.opacity === right.opacity &&
     left.iconMask === right.iconMask &&
     left.blendMode === right.blendMode &&
-    left.imageFill === right.imageFill
+    left.imageFill === right.imageFill &&
+    left.textFill === right.textFill
   );
 }
 
-/** Number of ancestors, crossing shadow boundaries. */
+/** A `<link>` or `<style>` of the page, not one of Nero's own. */
+function isSheetElement(element: Element): boolean {
+  return (
+    (element.localName === "link" || element.localName === "style") &&
+    !element.hasAttribute(IGNORE_ATTRIBUTE)
+  );
+}
+
+/** The parent, crossing shadow boundaries. */
 function parentElementOf(element: Element): Element | null {
   return element.parentElement ?? (element.getRootNode() as ShadowRoot).host ?? null;
 }
 
+/** Number of ancestors, crossing shadow boundaries. */
 function nodeDepth(element: Element): number {
   let depth = 0;
   let node: Node | null = element.parentNode;
@@ -445,15 +480,23 @@ function hasBorderStyle(value: string): boolean {
   return value !== "none" && value !== "hidden";
 }
 
-/** A colour worth mapping: parseable and actually painted (alpha >= 0.05). */
+/** Every colour in a computed value; computed styles keep oklch(), lab(), color() … as written. */
+function colorsIn(value: string): Rgba[] {
+  return (value.match(/\b(?:rgba?|oklab|oklch|lab|lch|color)\([^()]*\)/g) ?? [])
+    .map((color) => parseColorOrNull(color))
+    .filter((color): color is Rgba => color !== null);
+}
+
 /** Mean of the colour stops in a computed gradient `background-image`. */
-function gradientColor(value: string): Rgb | null {
+function gradientColor(value: string, minimumAlpha = 0): Rgb | null {
   if (!value.includes("gradient(")) {
     return null;
   }
-  const stops = (value.match(/rgba?\([^)]*\)/g) ?? [])
-    .map((stop) => parseColorOrNull(stop))
-    .filter((color): color is Rgba => color !== null && color.a > 0);
+  const colors = colorsIn(value);
+  if (colors.some((color) => color.a < minimumAlpha)) {
+    return null;
+  }
+  const stops = colors.filter((color) => color.a > 0);
   if (stops.length === 0) {
     return null;
   }
@@ -489,18 +532,49 @@ function readBackdrop(samples: InspectedElement["samples"]): Backdrop | null {
   return null;
 }
 
+/** A colour worth mapping: parseable and actually painted (alpha >= 0.05). */
 function inspectableColor(value: string): Rgba | null {
   const color = parseColorOrNull(value);
   return color && isPainted(color) ? color : null;
+}
+
+/** The colour an html/body style paints: a gradient lies over the background colour. */
+function pageSurface(style: CSSStyleDeclaration): Rgba | null {
+  const gradient = gradientColor(style.backgroundImage ?? "", 0.82);
+  return gradient ? { ...gradient, a: 1 } : opaqueColor(style.backgroundColor);
 }
 
 function getOriginalSurface(doc: Document): Rgba {
   const rootStyle = getComputedStyle(doc.documentElement);
   const bodyStyle = doc.body ? getComputedStyle(doc.body) : null;
   return (
-    (bodyStyle ? opaqueColor(bodyStyle.backgroundColor) : null) ??
-    opaqueColor(rootStyle.backgroundColor) ?? { r: 255, g: 255, b: 255, a: 1 }
+    (bodyStyle ? pageSurface(bodyStyle) : null) ??
+    pageSurface(rootStyle) ?? { r: 255, g: 255, b: 255, a: 1 }
   );
+}
+
+/** Colour properties Nero's rules change, directly or through `currentcolor`. */
+const COLOUR_TRANSITION =
+  /^(background-color|color|fill|stroke|text-shadow|border-.+-color|(outline|caret|column-rule|text-decoration|text-emphasis|-webkit-text-fill|-webkit-text-stroke)-color)$/;
+const TIMED = /[1-9]/;
+
+/**
+ * Ends the colour transitions running in `scope`, so its colours are at their
+ * final values. A page with `transition: color .3s` would otherwise report the
+ * colour it is fading from for every change Nero makes, and fade from the
+ * author's colours to Nero's in front of the reader. Transitions of anything
+ * else (menus sliding open) are left running.
+ */
+function endColourTransitions(scope: Document | ShadowRoot): boolean {
+  let ended = false;
+  for (const animation of scope.getAnimations?.() ?? []) {
+    const property = (animation as CSSTransition).transitionProperty;
+    if (property && COLOUR_TRANSITION.test(property)) {
+      animation.cancel();
+      ended = true;
+    }
+  }
+  return ended;
 }
 
 function detectNativeDark(doc: Document): boolean {
@@ -555,12 +629,17 @@ ${SEMANTIC_ROOT} {
 }
 /* A page that paints its own image behind everything keeps its colours: Nero
    would otherwise put light text on a light photo or texture. */
-${SEMANTIC_ROOT}:not([${PAGE_IMAGE_ATTRIBUTE}]) {
+${SEMANTIC_ROOT}:not([${PAGE_IMAGE_ATTRIBUTE}], [${PAGE_CLEAR_ATTRIBUTE}]),
+${SEMANTIC_ROOT}:not([${PAGE_IMAGE_ATTRIBUTE}], [${PAGE_CLEAR_ATTRIBUTE}]) body {
   background-color: var(--nero-bg) !important;
 }
 ${SEMANTIC_ROOT}:not([${PAGE_IMAGE_ATTRIBUTE}]) body {
-  background-color: var(--nero-bg) !important;
   color: var(--nero-text) !important;
+}
+/* A gradient would paint over the background colour above. */
+${SEMANTIC_ROOT}[${PAGE_GRADIENT_ATTRIBUTE}],
+${SEMANTIC_ROOT}[${PAGE_GRADIENT_ATTRIBUTE}] body {
+  background-image: none !important;
 }
 ${SEMANTIC_ROOT} :is(${EDITABLE_SELECTOR}) :where(*),
 ${SEMANTIC_ROOT}[${DESIGN_MODE_ATTRIBUTE}] body :where(*) {
@@ -604,8 +683,12 @@ ${SEMANTIC_ROOT} dialog::backdrop {
 ${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${NO_SHADOW_TOKEN}"] {
   text-shadow: none !important;
 }
+${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${FILL_TOKEN}"] {
+  -webkit-text-fill-color: currentcolor !important;
+}
+/* The variables above belong to the semantic root, so the amount is literal. */
 ${GRAYSCALE_ROOT} {
-  filter: grayscale(var(--nero-grayscale)) !important;
+  filter: grayscale(${tokens.grayscale}) !important;
 }
 }`)}
 `;
@@ -619,6 +702,7 @@ function buildShadowCss(): string {
 }
 ${layered(`@media screen {
 :host [${ELEMENT_ATTRIBUTE}~="${NO_SHADOW_TOKEN}"] { text-shadow: none !important; }
+:host [${ELEMENT_ATTRIBUTE}~="${FILL_TOKEN}"] { -webkit-text-fill-color: currentcolor !important; }
 }`)}
 `;
 }
@@ -632,6 +716,9 @@ export class ThemeEngine {
     fill: Rgba | null;
     stroke: Rgba | null;
     image: boolean;
+    gradient: boolean;
+    /** An embedded frame that paints no page background of its own. */
+    clear: boolean;
     surface: Rgb;
   } | null = null;
   private readonly shadowStyles = new Map<ShadowRoot, HTMLStyleElement>();
@@ -653,13 +740,31 @@ export class ThemeEngine {
   private iconHosts = new WeakSet<Element>();
   private stateSheets = new Map<CSSStyleSheet, { length: number; rules: StateRule[] }>();
   private stateScanTimer: number | null = null;
+  /** A style sheet arrived since the page's colours were last read. */
+  private sheetsChanged = false;
+  private lastSheetResample = 0;
+  /** An element with a timed transition was seen (see endColourTransitions). */
+  private usesTransitions = false;
   private readonly onResourceLoad = (event: Event): void => {
     const target = event.target as Element | null;
-    if (target && (target.localName === "link" || target.localName === "style")) {
+    if (target && isSheetElement(target)) {
+      this.sheetsChanged = true;
       this.scheduleStateScan();
     } else if (target?.localName === "img") {
       this.pendingMedia.add(target);
       this.scheduleBatchWork();
+    }
+  };
+  /**
+   * Backgrounds an element has only while hovered or focused, for the ones no
+   * re-emitted state rule covers: those from sheets a script cannot read, or
+   * set through a custom property.
+   */
+  private readonly stateSurfaces = new Map<Element, Rgba>();
+  private readonly onPointerState = (event: Event): void => {
+    const left = event.type === "pointerout";
+    if (!left || (event as PointerEvent).relatedTarget === null) {
+      this.updateStateSurfaces(left ? [] : event.composedPath());
     }
   };
   private style: HTMLStyleElement | null = null;
@@ -756,6 +861,9 @@ export class ThemeEngine {
 
     // Detection must see the page's own styling, so it is cached from the
     // first apply and only recomputed after a clear().
+    if (!this.state.hasApplied) {
+      this.settleColours();
+    }
     const nativeDark = this.state.hasApplied ? this.state.nativeDark : detectNativeDark(this.doc);
     if (!this.state.hasApplied) {
       this.rootSignature = this.readAuthorStyles(() => authorRootSignature(this.doc));
@@ -796,6 +904,7 @@ export class ThemeEngine {
     this.palette.setTokens(tokens);
     this.refreshCurrentColorSelectors();
     this.doc.addEventListener("load", this.onResourceLoad, true);
+    this.watchPointerState(isSemantic);
 
     if (wasSemantic && !isSemantic) {
       this.clearElements();
@@ -813,7 +922,11 @@ export class ThemeEngine {
     this.desiredRootValue = isSemantic ? SEMANTIC_VALUE : GRAYSCALE_VALUE;
     root.setAttribute(ROOT_ATTRIBUTE, this.desiredRootValue);
     root.toggleAttribute(DESIGN_MODE_ATTRIBUTE, this.doc.designMode === "on");
-    root.toggleAttribute(PAGE_IMAGE_ATTRIBUTE, isSemantic && this.getBodyAuthor().image);
+    this.updatePageAttributes();
+    // Asking for running animations makes the browser restyle the page at once.
+    if (this.usesTransitions) {
+      this.settleColours();
+    }
     this.ensureRootObserver();
 
     if (isSemantic) {
@@ -824,11 +937,30 @@ export class ThemeEngine {
     }
   }
 
+  /** How the page paints its own background; known for certain once it has a body. */
+  private updatePageAttributes(): void {
+    const root = this.doc.documentElement;
+    const page = this.desiredRootValue === SEMANTIC_VALUE ? this.getBodyAuthor() : null;
+    root.toggleAttribute(PAGE_IMAGE_ATTRIBUTE, page?.image === true);
+    root.toggleAttribute(PAGE_GRADIENT_ATTRIBUTE, page?.gradient === true);
+    root.toggleAttribute(PAGE_CLEAR_ATTRIBUTE, page?.clear === true);
+  }
+
+  /** See endColourTransitions. True when any colour was still fading. */
+  private settleColours(): boolean {
+    let ended = endColourTransitions(this.doc);
+    for (const root of this.shadowStyles.keys()) {
+      ended = endColourTransitions(root) || ended;
+    }
+    return ended;
+  }
+
   clear(): void {
     if (this.abandoned) {
       return;
     }
     this.bodyAuthor = null;
+    this.sheetsChanged = false;
     this.stopRootObserver();
     this.teardownPageRendering();
     this.state = {
@@ -993,6 +1125,7 @@ export class ThemeEngine {
 
   private teardownPageRendering(): void {
     this.doc.removeEventListener("load", this.onResourceLoad, true);
+    this.watchPointerState(false);
     if (this.stateScanTimer !== null) {
       this.win.clearTimeout(this.stateScanTimer);
       this.stateScanTimer = null;
@@ -1012,6 +1145,8 @@ export class ThemeEngine {
     this.desiredRootValue = null;
     root.removeAttribute(DESIGN_MODE_ATTRIBUTE);
     root.removeAttribute(PAGE_IMAGE_ATTRIBUTE);
+    root.removeAttribute(PAGE_GRADIENT_ATTRIBUTE);
+    root.removeAttribute(PAGE_CLEAR_ATTRIBUTE);
     for (const name of ROOT_VARIABLES) {
       root.style.removeProperty(name);
     }
@@ -1028,6 +1163,7 @@ export class ThemeEngine {
    */
   abandon(): void {
     this.doc.removeEventListener("load", this.onResourceLoad, true);
+    this.watchPointerState(false);
     if (this.stateScanTimer !== null) {
       this.win.clearTimeout(this.stateScanTimer);
       this.stateScanTimer = null;
@@ -1119,6 +1255,8 @@ export class ThemeEngine {
   /** Re-reads every inspected element, and looks at new ones, those in view first. */
   private resampleAll(): void {
     this.bodyAuthor = null;
+    this.sheetsChanged = false;
+    this.updatePageAttributes();
     // Everything the engine knows of, plus anything the first pass never saw
     // (shadow roots attached since, content that arrived while observing was off).
     const everything = new Set<Element>(this.inspections.keys());
@@ -1225,7 +1363,28 @@ export class ThemeEngine {
         return;
       }
       this.scanStateRules(tokens);
+      this.resampleForSheets();
     }, STATE_SCAN_DELAY_MS);
+  }
+
+  /**
+   * A sheet that arrives after the page was read (loaded asynchronously, or
+   * added by a script) can recolour anything already on it.
+   */
+  private resampleForSheets(): void {
+    if (!this.sheetsChanged) {
+      return;
+    }
+    const now = Date.now();
+    if (now - this.lastSheetResample < SHEET_RESAMPLE_GAP_MS) {
+      this.scheduleStateScan();
+      return;
+    }
+    this.lastSheetResample = now;
+    this.redetectNativeDark();
+    if (this.sheetsChanged) {
+      this.resampleAll();
+    }
   }
 
   /**
@@ -1278,6 +1437,74 @@ export class ThemeEngine {
     for (const rule of added) {
       if (this.stateRules.includes(rule)) {
         this.insertRule(this.style, layered(this.stateRuleCss(rule)));
+      }
+    }
+  }
+
+  private watchPointerState(on: boolean): void {
+    for (const type of ["pointerover", "pointerout", "focusin"]) {
+      this.doc.removeEventListener(type, this.onPointerState, true);
+      if (on) {
+        this.doc.addEventListener(type, this.onPointerState, { capture: true, passive: true });
+      }
+    }
+  }
+
+  /**
+   * `path` is the event path of what is hovered or focused now. An element on
+   * it that had no background when it was read and paints one now is mapped
+   * like any other surface until the state ends.
+   */
+  private updateStateSurfaces(path: readonly EventTarget[]): void {
+    if (this.desiredRootValue !== SEMANTIC_VALUE) {
+      return;
+    }
+    const candidates: EventTarget[] = [...path];
+    for (const element of [...this.stateSurfaces.keys()]) {
+      if (!path.includes(element)) {
+        this.stateSurfaces.delete(element);
+        this.restyleTree(element);
+        if (element.isConnected && element.matches(":focus-within")) {
+          candidates.push(element);
+        }
+      }
+    }
+    for (const target of candidates) {
+      if (!(target instanceof Element) || this.stateSurfaces.has(target)) {
+        continue;
+      }
+      const inspection = this.inspections.get(target);
+      if (!inspection || inspection.background || inspection.backdrop || inspection.mask) {
+        continue;
+      }
+      const color = opaqueColor(this.backgroundAfterFade(target));
+      if (color && !this.palette.paints(color)) {
+        this.stateSurfaces.set(target, color);
+        this.restyleTree(target);
+      }
+    }
+  }
+
+  /** The element's background once a running fade is over, without ending the fade. */
+  private backgroundAfterFade(element: Element): string {
+    const style = getComputedStyle(element);
+    if (TIMED.test(style.transitionDuration ?? "")) {
+      for (const animation of element.getAnimations?.() ?? []) {
+        if ((animation as CSSTransition).transitionProperty === "background-color") {
+          const frames = (animation.effect as KeyframeEffect | null)?.getKeyframes() ?? [];
+          return String(frames[frames.length - 1]?.backgroundColor ?? style.backgroundColor);
+        }
+      }
+    }
+    return style.backgroundColor;
+  }
+
+  private restyleTree(root: Element): void {
+    const elements = [root, ...root.querySelectorAll("*")].slice(0, STATE_RESTYLE_LIMIT);
+    for (const element of elements) {
+      const inspection = this.inspections.get(element);
+      if (inspection) {
+        this.styleInspectedElement(element, inspection);
       }
     }
   }
@@ -1745,6 +1972,9 @@ export class ThemeEngine {
       !needsCleanRead && this.doc.documentElement.getAttribute(ROOT_ATTRIBUTE) === SEMANTIC_VALUE;
     this.layoutDrawings(batch);
     const read = () => {
+      if (this.usesTransitions) {
+        this.settleColours();
+      }
       const fresh = new Map<Element, InspectedElement>();
       const resampled = new Map<Element, InspectedElement>();
       // Records made earlier in this batch, which children inherit from.
@@ -1799,6 +2029,9 @@ export class ThemeEngine {
       }
     }
     this.sampleEditors();
+    if (this.usesTransitions) {
+      this.settleColours();
+    }
   }
 
   private sampleEditors(): void {
@@ -2005,6 +2238,7 @@ export class ThemeEngine {
       inline.getPropertyPriority(property) === "important";
     const keepBackground = importantInline("background-color") || importantInline("background");
     const isSvg = element instanceof SVGElement;
+    this.usesTransitions ||= TIMED.test(style.transitionDuration ?? "");
     const samples = sampleStyle(style);
     const pseudo = this.readPseudo(element, style);
     samples.pseudo = JSON.stringify(pseudo);
@@ -2027,7 +2261,9 @@ export class ThemeEngine {
     const text =
       textControl || importantInline("color")
         ? null
-        : original("text", samples.text, parentStyle?.color);
+        : samples.textFill
+          ? inspectableColor(samples.textFill)
+          : original("text", samples.text, parentStyle?.color);
     // currentColor paints follow the text colour; freezing them to today's
     // value would stop them following :hover and :focus.
     const followsColor =
@@ -2093,13 +2329,22 @@ export class ThemeEngine {
         const body = this.doc.body ?? this.doc.documentElement;
         const style = getComputedStyle(body);
         const rootStyle = getComputedStyle(this.doc.documentElement);
+        this.usesTransitions ||= [style, rootStyle].some((entry) =>
+          TIMED.test(entry.transitionDuration ?? ""),
+        );
         const background =
           opaqueColor(style.backgroundColor) ?? opaqueColor(rootStyle.backgroundColor);
+        const image = isImageFill(style) || isImageFill(rootStyle);
+        const gradient = [style, rootStyle].some((entry) =>
+          entry.backgroundImage?.includes("gradient("),
+        );
         return {
           text: inspectableColor(style.color),
           fill: inspectableColor(style.fill),
           stroke: inspectableColor(style.stroke),
-          image: isImageFill(style) || isImageFill(rootStyle),
+          image,
+          gradient: gradient && !image,
+          clear: this.win !== this.win.top && !background && !gradient && !image,
           surface: background ?? { r: 255, g: 255, b: 255 },
         };
       });
@@ -2123,12 +2368,16 @@ export class ThemeEngine {
       // Shadow rules cannot see the root attribute, so switch their sheets off.
       this.setShadowSheetsDisabled(true);
     }
+    const faded = this.settleColours();
     try {
       return read();
     } finally {
       if (wasSemantic) {
         this.setShadowSheetsDisabled(false);
         root.setAttribute(ROOT_ATTRIBUTE, SEMANTIC_VALUE);
+        if (faded) {
+          this.settleColours();
+        }
       }
     }
   }
@@ -2142,6 +2391,7 @@ export class ThemeEngine {
     for (const [element] of saved) {
       (element as Element).removeAttribute(ELEMENT_ATTRIBUTE);
     }
+    const faded = this.usesTransitions && this.settleColours();
     try {
       return read();
     } finally {
@@ -2149,6 +2399,9 @@ export class ThemeEngine {
         if (value !== null) {
           (element as Element).setAttribute(ELEMENT_ATTRIBUTE, value as string);
         }
+      }
+      if (faded) {
+        this.settleColours();
       }
     }
   }
@@ -2345,8 +2598,9 @@ export class ThemeEngine {
     const marks: string[] = [];
     let surface = parentSurface;
 
-    if (inspection.background) {
-      const entry = palette.surface(inspection.background);
+    const background = inspection.background ?? this.stateSurfaces.get(element);
+    if (background) {
+      const entry = palette.surface(background);
       marks.push(entry.token);
       surface = { ref: `e${entry.id}`, color: entry.color };
       inspection.surface = surface;
@@ -2406,6 +2660,9 @@ export class ThemeEngine {
     if (this.dropsLightShadow(inspection, mappedText, tokens)) {
       marks.push(NO_SHADOW_TOKEN);
     }
+    if (inspection.samples.textFill && bearsText) {
+      marks.push(FILL_TOKEN);
+    }
     this.borderMarks(inspection, surface.ref, marks);
     this.pseudoMarks(inspection.pseudo.before, "q", surface.ref, marks);
     this.pseudoMarks(inspection.pseudo.after, "r", surface.ref, marks);
@@ -2438,10 +2695,9 @@ export class ThemeEngine {
       return false;
     }
     const textLuminance = relativeLuminance(mappedText);
-    return (shadow.match(/rgba?\([^)]*\)/g) ?? []).some((value) => {
-      const color = parseColorOrNull(value);
-      return color !== null && isPainted(color) && relativeLuminance(color) > textLuminance;
-    });
+    return colorsIn(shadow).some(
+      (color) => isPainted(color) && relativeLuminance(color) > textLuminance,
+    );
   }
 
   private pseudoMarks(
@@ -2580,6 +2836,13 @@ export class ThemeEngine {
         }
         continue;
       }
+      if (record.type === "attributes" && record.attributeName === "media") {
+        if (isSheetElement(record.target as Element)) {
+          this.sheetsChanged = true;
+          this.scheduleStateScan();
+        }
+        continue;
+      }
       if (record.type === "attributes") {
         const target = record.target;
         if (target === this.doc.body) {
@@ -2640,13 +2903,12 @@ export class ThemeEngine {
     }
     if (
       records.some((record) =>
-        Array.from(record.addedNodes).some(
-          (node) =>
-            node.nodeType === Node.ELEMENT_NODE &&
-            ((node as Element).localName === "style" || (node as Element).localName === "link"),
+        [...record.addedNodes, ...record.removedNodes].some(
+          (node) => node.nodeType === Node.ELEMENT_NODE && isSheetElement(node as Element),
         ),
       )
     ) {
+      this.sheetsChanged = true;
       this.scheduleStateScan();
     }
     if (this.queuedElements.size > BATCH_SIZE) {
@@ -2785,6 +3047,7 @@ export class ThemeEngine {
     const forget = (element: Element): void => {
       this.queuedElements.delete(element);
       this.resampleQueue.delete(element);
+      this.stateSurfaces.delete(element);
       const inspection = this.inspections.get(element);
       if (inspection) {
         // The node may be re-inserted elsewhere (a move reports a removal and
@@ -2824,6 +3087,7 @@ export class ThemeEngine {
     this.resampleQueue.clear();
     this.pendingMedia.clear();
     this.toggled.clear();
+    this.stateSurfaces.clear();
     this.pictures = new WeakSet();
     this.iconHosts = new WeakSet();
     this.animated = new WeakSet();
