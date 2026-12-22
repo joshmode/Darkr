@@ -1,6 +1,6 @@
 # Nero Privacy Policy
 
-**Effective date:** October 28, 2026
+**Effective date:** December 22, 2026
 
 **Applies to:** Nero for Chrome, and the Nero Safari extension in the Nero
 apps for macOS, iPhone, and iPad. The Apple apps also have their own

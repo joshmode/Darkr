@@ -182,6 +182,12 @@ export class Palette {
     return this.get("t", visited ? "visited" : "link", null, PAGE_SURFACE);
   }
 
+  /** Whether `color` is a surface colour of this palette, not one of the page's. */
+  paints(color: Rgba): boolean {
+    const value = rgbToCss(color);
+    return this.entries.some((entry) => entry.kind === "surface" && entry.value === value);
+  }
+
   /** CSS rules for every entry, each prefixed with `scope` (a selector ending before the attribute). */
   rules(scope: string): string[] {
     return this.entries

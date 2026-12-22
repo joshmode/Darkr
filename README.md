@@ -151,9 +151,11 @@ explicitly selected grayscale effect.
   own copy of Nero, following the top-level site's rule.
 - Gradients and images are not remapped; text over them is kept readable
   instead (elements with a filling `url()` background image keep the author's
-  colours). A background image on `<body>` itself is not handled. Hover, focus and active colours are themed only when they come from
-  style sheets the browser lets Nero read (same-origin or CORS-enabled);
-  cross-origin sheets would need a network fetch, which Nero never makes.
+  colours). A page whose `<body>` has its own background image keeps its
+  colours; a gradient there is replaced by Nero's page colour. Hover and focus
+  highlights from style sheets the browser does not let Nero read (cross-origin
+  ones, which would need a network fetch Nero never makes) are mapped as they
+  appear; a border or text colour that changes on its own there is not.
 - Closed shadow roots cannot be styled. Open shadow roots receive a style sheet.
 - Some sites use inline styles or third-party widgets that do not expose stable
   semantic colors; Nero preserves author inline edits rather than repeatedly
