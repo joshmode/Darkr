@@ -51,22 +51,6 @@
     "message": "Apariencia",
     "description": "UI text on the popup page."
   },
-  "popupSurface": {
-    "message": "superficie",
-    "description": "UI text on the popup page."
-  },
-  "popupText": {
-    "message": "Texto",
-    "description": "UI text on the popup page."
-  },
-  "popupLink": {
-    "message": "Enlace",
-    "description": "UI text on the popup page."
-  },
-  "popupMuted": {
-    "message": "Atenuado",
-    "description": "UI text on the popup page."
-  },
   "popupThisSite": {
     "message": "Este sitio",
     "description": "UI text on the popup page."
@@ -179,10 +163,6 @@
     "message": "Ajustes",
     "description": "Accessible label/tooltip on the popup page."
   },
-  "popupPreviewOfHowPages": {
-    "message": "Vista previa del aspecto de las páginas",
-    "description": "Accessible label/tooltip on the popup page."
-  },
   "popupApplyChangesTo": {
     "message": "Aplicar los cambios a",
     "description": "Accessible label/tooltip on the popup page."
@@ -265,22 +245,6 @@
   },
   "optionsWarmLight": {
     "message": "Luz cálida",
-    "description": "UI text on the options page."
-  },
-  "optionsSurface": {
-    "message": "superficie",
-    "description": "UI text on the options page."
-  },
-  "optionsText": {
-    "message": "Texto",
-    "description": "UI text on the options page."
-  },
-  "optionsLink": {
-    "message": "Enlace",
-    "description": "UI text on the options page."
-  },
-  "optionsMuted": {
-    "message": "Atenuado",
     "description": "UI text on the options page."
   },
   "optionsDarkBackground": {
@@ -489,10 +453,6 @@
   },
   "optionsPauseOrResumeNero": {
     "message": "Pausar o reanudar Nero en todas partes",
-    "description": "Accessible label/tooltip on the options page."
-  },
-  "optionsPreviewOfTheDefault": {
-    "message": "Vista previa de la apariencia predeterminada",
     "description": "Accessible label/tooltip on the options page."
   },
   "optionsFilterByHostname": {
@@ -956,10 +916,6 @@
   "optionsExampleCom": {
     "message": "example.com",
     "description": "Placeholder example hostname in the add-site field."
-  },
-  "previewPage": {
-    "message": "Página",
-    "description": "Label of the page-surface swatch in the appearance preview strips."
   },
   "welcomeSampleIntro": {
     "message": "La legibilidad viene de un contraste predecible y un color contenido.",
