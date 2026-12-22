@@ -1,4 +1,4 @@
-import type { Rgba } from "../shared/color";
+import { type Rgba, hexToRgb } from "../shared/color";
 import { opaqueColor, parseColorOrNull } from "./color-map";
 
 /**
@@ -18,6 +18,37 @@ export interface StateRule {
   readonly background: Rgba | null;
   readonly text: Rgba | null;
   readonly border: Rgba | null;
+}
+
+/** Keywords that are not a colour of their own. */
+const NOT_A_COLOR = /^(transparent|currentcolor|none|inherit|initial|unset|revert|revert-layer)$/i;
+const namedColors = new Map<string, Rgba | null>();
+let resolver: CanvasRenderingContext2D | null | undefined;
+
+/**
+ * A style sheet reports a named colour (`white`) as it was written, unlike a
+ * computed style. A canvas that is never drawn or attached turns it into hex.
+ */
+function namedColor(name: string): Rgba | null {
+  if (!/^[a-z]+$/i.test(name) || NOT_A_COLOR.test(name)) {
+    return null;
+  }
+  const key = name.toLowerCase();
+  if (!namedColors.has(key)) {
+    resolver ??= document.createElement("canvas").getContext("2d");
+    let color: Rgba | null = null;
+    if (resolver) {
+      // An invalid value leaves fillStyle as it was.
+      const unset = "#010203";
+      resolver.fillStyle = unset;
+      resolver.fillStyle = key;
+      const value = String(resolver.fillStyle);
+      const parsed = value === unset ? null : hexToRgb(value);
+      color = parsed ? { ...parsed, a: 1 } : null;
+    }
+    namedColors.set(key, color);
+  }
+  return namedColors.get(key) ?? null;
 }
 
 const STATE = /:(hover|focus|focus-visible|focus-within|active)\b/;
@@ -49,16 +80,17 @@ function walk(rules: CSSRuleList, wrappers: string[], out: StateRule[]): void {
         (selector) => STATE.test(selector) && !selector.includes("::") && !selector.includes("&"),
       );
       if (selectors.length === 0) continue;
-      const background = opaqueColor(
+      const backgroundValue =
         styleRule.style.getPropertyValue("background-color") ||
-          styleRule.style.getPropertyValue("background"),
-      );
-      const text = parseColorOrNull(styleRule.style.getPropertyValue("color"));
+        styleRule.style.getPropertyValue("background");
+      const background = opaqueColor(backgroundValue) ?? namedColor(backgroundValue);
+      const textValue = styleRule.style.getPropertyValue("color");
+      const text = parseColorOrNull(textValue) ?? namedColor(textValue);
       const borderValue =
         styleRule.style.getPropertyValue("border-top-color") ||
         styleRule.style.getPropertyValue("border-color") ||
         "";
-      const border = parseColorOrNull(borderValue);
+      const border = parseColorOrNull(borderValue) ?? namedColor(borderValue);
       if (background || text || border) {
         out.push({ wrappers: [...wrappers], selectors, background, text, border });
       }

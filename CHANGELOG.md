@@ -8,6 +8,23 @@
 - The extension and store listings are named **Nero Reader**. The popup and
   settings headers show the wordmark alone.
 
+### Fixed (pre-launch review, N-01 to N-10 in findings.md)
+- Grayscale mode works again; it had no visible effect (N-01).
+- In the popup, setting a site back to the default look no longer makes the next
+  change apply to every site (N-02).
+- Pages that fade their colours (`transition: color .3s`) stay themed and no
+  longer flash from light to dark (N-03).
+- Transparent embedded frames, such as full-page overlays, no longer hide the
+  page behind them (N-04).
+- Hover and focus highlights that use a named colour, a custom property or a
+  cross-origin style sheet stay readable (N-05).
+- Text on a gradient page, or on a gradient written with `oklch()`, is readable,
+  and a page with a dark gradient counts as already dark (N-06).
+- Style sheets that load after the page are themed (N-07).
+- Text coloured with `-webkit-text-fill-color` is themed (N-08).
+- XML feeds and foreign elements no longer stop theming with an error (N-09).
+- The toolbar badge is right after going Back (N-10).
+
 ### Fixed (lead review, L-01 to L-07 in findings.md)
 - Going back to a page restored from the back/forward cache keeps theming new
   content and heals a removed style sheet (L-01).

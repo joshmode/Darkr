@@ -68,6 +68,9 @@ document.addEventListener("DOMContentLoaded", () => {
 </script><body><nav><ul>${links.join("")}</ul></nav>${cards.join("")}</body>`;
 };
 
+/** Small pages a case file defines beside its tests: path -> HTML or [type, body]. */
+export const inlinePages = {};
+
 export const env = {
   context: null,
   worker: null,
@@ -112,6 +115,12 @@ export async function startEnvironment() {
       } catch {
         response.writeHead(404).end("Not found");
       }
+      return;
+    }
+    const inline = inlinePages[pathname];
+    if (inline) {
+      const [type, body] = Array.isArray(inline) ? inline : ["text/html; charset=utf-8", inline];
+      response.writeHead(200, { "content-type": type }).end(body);
       return;
     }
     const generated = GENERATED[pathname];

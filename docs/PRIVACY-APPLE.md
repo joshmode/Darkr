@@ -1,6 +1,6 @@
 # Nero for Apple Devices — Privacy Policy
 
-**Effective date:** 28 October 2026
+**Effective date:** 22 December 2026
 **Applies to:** the Nero app and Safari extension for **macOS**, **iPhone** and **iPad**
 **Developer:** joshmode
 **See also:** the [general privacy policy](PRIVACY.md) for the Chrome extension.
@@ -32,7 +32,7 @@ When you enable Nero in Safari, it can theme the websites you allow it to run on
 1. read the colors a page's own styles define (computed styles), and
 2. apply a color theme by adding a style sheet and small Nero-specific attributes to page elements.
 
-Nero **does not read, copy, store or transmit** page text, form entries, passwords, cookies, messages, photos or any other page content. It loads no remote code and contains no third-party code at runtime. Choosing *Original* mode, pausing Nero, or removing the extension removes everything Nero added to the page.
+Nero **does not read, copy, store or transmit** page text, form entries, passwords, cookies, messages, photos or any other page content. It loads no remote code and contains no third-party code at runtime. Pausing Nero, turning it off for a site, or removing the extension removes everything Nero added to the page.
 
 ### Website access
 

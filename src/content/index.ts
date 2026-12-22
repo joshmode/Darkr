@@ -149,9 +149,20 @@ if (!window.__NERO_INSTANCE__?.alive()) {
     if (!isTopFrame || !browser?.runtime.id || state === reportedState) {
       return;
     }
+    // A prerendered page shares its tab with the page still being read.
+    if ((document as Document & { prerendering?: boolean }).prerendering) {
+      document.addEventListener("prerenderingchange", resyncState, { once: true });
+      return;
+    }
     reportedState = state;
     browser.runtime.sendMessage({ type: "nero:state", state }).catch(() => undefined);
   };
+
+  function resyncState(): void {
+    if (latestPreferences) {
+      syncToPreferences(latestPreferences);
+    }
+  }
 
   const syncToPreferences = (preferences: NeroPreferences): void => {
     if (orphaned) {
@@ -161,6 +172,12 @@ if (!window.__NERO_INSTANCE__?.alive()) {
     if (topHostname === null) {
       // The top-level host is still being resolved; the initial load applies
       // the latest preferences once it is known.
+      return;
+    }
+    if (!(document.documentElement instanceof HTMLElement)) {
+      // An XML feed or a bare SVG image: nothing here takes a theme.
+      reportState("unavailable");
+      themingAllowed = false;
       return;
     }
     claimPage();
@@ -183,8 +200,15 @@ if (!window.__NERO_INSTANCE__?.alive()) {
     // A site can also ask for its embedded frames to be left alone.
     const frameSkipped =
       !isTopFrame && matchSiteRule(preferences, topHostname)?.skipFrames === true;
+    // The top page's grayscale filter already covers what is embedded in it;
+    // filtering a frame again would drain it twice.
+    const filteredByTop = !isTopFrame && resolved.config.mode === "grayscale";
     const enabled =
-      resolved.enabled && !forcedColorsQuery?.matches && !frameOptedOut && !frameSkipped;
+      resolved.enabled &&
+      !forcedColorsQuery?.matches &&
+      !frameOptedOut &&
+      !frameSkipped &&
+      !filteredByTop;
     themingAllowed = enabled;
     reportState(enabled ? "on" : resolved.policy === "block" ? "off-site" : "paused");
     if (enabled) {
@@ -201,18 +225,10 @@ if (!window.__NERO_INSTANCE__?.alive()) {
     .catch(() => undefined)
     .finally(releasePainting);
 
-  forcedColorsQuery?.addEventListener("change", () => {
-    if (latestPreferences) {
-      syncToPreferences(latestPreferences);
-    }
-  });
+  forcedColorsQuery?.addEventListener("change", resyncState);
 
   // "Automatic" sites can follow the operating system's appearance.
-  systemDarkQuery?.addEventListener("change", () => {
-    if (latestPreferences) {
-      syncToPreferences(latestPreferences);
-    }
-  });
+  systemDarkQuery?.addEventListener("change", resyncState);
 
   let hasRefreshedAfterLoad = false;
   const refreshForSettledDocument = async (): Promise<void> => {
@@ -292,6 +308,8 @@ if (!window.__NERO_INSTANCE__?.alive()) {
     "pageshow",
     (event) => {
       if (event.persisted) {
+        // The browser cleared the tab's badge when it left this page.
+        reportedState = "";
         void applyResolvedPreferences().then(() => engine.resume());
       }
     },
