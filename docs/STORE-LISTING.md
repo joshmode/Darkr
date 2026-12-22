@@ -16,7 +16,7 @@ entirely on your device.
 - Leaves sites that already have a dark appearance alone, unless you choose otherwise.
 - Keyboard shortcuts: Alt+Shift+D (this site), Alt+Shift+P (pause everywhere); Option instead of Alt on a Mac.
 - Export and import your settings as a file.
-- Images, canvas and SVG content, and PDF pages shown in a viewer, keep their own colours; only the page around them is themed.
+- Photos and other images, canvas graphics, and PDF pages shown in a viewer keep their own colours. Dark icons are lightened so they stay visible.
 
 **Privacy**
 
@@ -31,5 +31,4 @@ http/https pages is used only to read computed colours and apply a visual theme.
 - `scripting`: load Nero into tabs that were already open when the extension is installed or updated, so they are themed without a reload.
 - Host access (`http://*/*`, `https://*/*`): read computed colours and apply the theme on pages you visit.
 
-**Images needed (not in this repository):** 1280×800 screenshots of the popup,
-the settings page and a themed article; a 440×280 promotional tile.
+**Images needed (not in this repository):** 1280×800 screenshots of a themed article, the popup and the settings page; a 440×280 promotional tile.
