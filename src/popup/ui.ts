@@ -27,13 +27,7 @@ import {
   savePreferences as writePreferences,
 } from "../shared/preferences";
 import { localizeDocument, t } from "../shared/i18n";
-import {
-  buildThemeTokens,
-  contrastDescription,
-  darknessDescription,
-  themeVariables,
-  warmthDescription,
-} from "../shared/theme";
+import { contrastDescription, darknessDescription, warmthDescription } from "../shared/theme";
 import type { AppearanceMode, NeroPreferences, ThemeConfig } from "../shared/types";
 
 type Scope = "site" | "all";
@@ -59,7 +53,6 @@ const view = {
   hostname: required<HTMLElement>("hostname"),
   hostStatus: required<HTMLElement>("host-status"),
   appearance: required<HTMLElement>("appearance"),
-  preview: required<HTMLElement>("preview"),
   scopeButtons: [...document.querySelectorAll<HTMLButtonElement>("[data-scope]")],
   scopeNote: required<HTMLElement>("scope-note-text"),
   reset: required<HTMLButtonElement>("reset"),
@@ -161,32 +154,6 @@ function effectiveScope(): Scope {
   return hasSiteOverride() ? "site" : app.scope;
 }
 
-const PREVIEW_FALLBACK = {
-  surface: "#f2f2f2",
-  text: "#151515",
-  link: "#3a3a3a",
-  muted: "#555555",
-};
-
-function renderPreview(config: ThemeConfig): void {
-  const tokens = buildThemeTokens(config);
-  const variables = tokens ? themeVariables(tokens) : null;
-  const palette =
-    variables && config.mode !== "grayscale"
-      ? {
-          surface: variables["--nero-bg"] ?? PREVIEW_FALLBACK.surface,
-          text: variables["--nero-text"] ?? PREVIEW_FALLBACK.text,
-          link: variables["--nero-link"] ?? PREVIEW_FALLBACK.link,
-          muted: variables["--nero-muted"] ?? PREVIEW_FALLBACK.muted,
-        }
-      : PREVIEW_FALLBACK;
-  for (const swatch of view.preview.querySelectorAll<HTMLElement>("[data-role]")) {
-    const role = swatch.dataset.role as keyof typeof palette;
-    swatch.style.background = palette.surface;
-    swatch.style.color = palette[role === "surface" ? "text" : role];
-  }
-}
-
 function describeSlider(key: SliderKey, config: ThemeConfig): string {
   switch (key) {
     case "darkBackground":
@@ -242,7 +209,6 @@ function renderMode(config: ThemeConfig): void {
     );
     updateSliderFill(input);
   }
-  renderPreview(config);
 }
 
 function renderStatus(): void {
