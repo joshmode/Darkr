@@ -23,13 +23,7 @@ import {
   readPreferences,
   savePreferences,
 } from "../shared/preferences";
-import {
-  buildThemeTokens,
-  contrastDescription,
-  darknessDescription,
-  themeVariables,
-  warmthDescription,
-} from "../shared/theme";
+import { contrastDescription, darknessDescription, warmthDescription } from "../shared/theme";
 import {
   DEFAULT_THEME_CONFIG,
   MODE_LABELS,
@@ -82,7 +76,6 @@ const aboutButton = byId<HTMLButtonElement>("about-button");
 const aboutDialog = byId<HTMLDialogElement>("about-dialog");
 const aboutClose = byId<HTMLButtonElement>("about-close");
 const aboutVersion = byId<HTMLElement>("about-version");
-const preview = byId<HTMLElement>("settings-preview");
 const siteSearch = byId<HTMLInputElement>("site-search");
 const siteError = byId<HTMLElement>("site-error");
 const exportButton = byId<HTMLButtonElement>("export-settings");
@@ -121,25 +114,6 @@ undoButton.addEventListener("click", () => {
   }
 });
 
-const PREVIEW_FALLBACK = { surface: "#f2f2f2", text: "#151515", link: "#3a3a3a", muted: "#555555" };
-function renderPreview(config: ThemeConfig): void {
-  const tokens = buildThemeTokens(config);
-  const variables = tokens && config.mode !== "grayscale" ? themeVariables(tokens) : null;
-  const palette = variables
-    ? {
-        surface: variables["--nero-bg"] ?? PREVIEW_FALLBACK.surface,
-        text: variables["--nero-text"] ?? PREVIEW_FALLBACK.text,
-        link: variables["--nero-link"] ?? PREVIEW_FALLBACK.link,
-        muted: variables["--nero-muted"] ?? PREVIEW_FALLBACK.muted,
-      }
-    : PREVIEW_FALLBACK;
-  for (const swatch of preview.querySelectorAll<HTMLElement>("[data-role]")) {
-    const role = swatch.dataset.role as keyof typeof palette;
-    swatch.style.background = palette.surface;
-    swatch.style.color = palette[role === "surface" ? "text" : role];
-  }
-}
-
 function setSliderProgress(input: HTMLInputElement): void {
   const minimum = Number(input.min || 0);
   const maximum = Number(input.max || 100);
@@ -173,7 +147,6 @@ function renderDefaults(config: ThemeConfig): void {
   for (const row of document.querySelectorAll<HTMLElement>("[data-mode-group]")) {
     row.hidden = row.dataset.modeGroup !== config.mode;
   }
-  renderPreview(config);
 }
 
 function describeConfig(config: ThemeConfig): string {
