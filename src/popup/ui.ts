@@ -34,7 +34,7 @@ import {
   themeVariables,
   warmthDescription,
 } from "../shared/theme";
-import type { AppearanceMode, DarkrPreferences, ThemeConfig } from "../shared/types";
+import type { AppearanceMode, NeroPreferences, ThemeConfig } from "../shared/types";
 
 type Scope = "site" | "all";
 type SliderKey =
@@ -47,7 +47,7 @@ type SliderKey =
 function required<T extends Element>(id: string): T {
   const element = document.getElementById(id);
   if (!element) {
-    throw new Error(`Darkr popup is missing #${id}`);
+    throw new Error(`Nero popup is missing #${id}`);
   }
   return element as unknown as T;
 }
@@ -98,7 +98,7 @@ const view = {
 const SAVE_ERROR = t("popupSaveError", "Couldn’t save settings");
 const browser = getBrowserApi();
 const app = {
-  preferences: null as DarkrPreferences | null,
+  preferences: null as NeroPreferences | null,
   preview: null as ThemeConfig | null,
   scope: "all" as Scope,
   hostname: "",
@@ -115,7 +115,7 @@ const app = {
 /** Persists preferences; a failed write is reported instead of thrown. */
 async function savePreferences(
   storage: StorageAreaLike,
-  preferences: DarkrPreferences,
+  preferences: NeroPreferences,
 ): Promise<void> {
   app.written.push(JSON.stringify(normalizePreferences(preferences)));
   app.written.splice(0, Math.max(0, app.written.length - 8));
@@ -129,7 +129,7 @@ async function savePreferences(
   }
 }
 
-function resolveCurrent(preferences: DarkrPreferences) {
+function resolveCurrent(preferences: NeroPreferences) {
   return resolveAppearance(preferences, app.hostname, {
     systemDark: window.matchMedia("(prefers-color-scheme: dark)").matches,
   });
@@ -174,10 +174,10 @@ function renderPreview(config: ThemeConfig): void {
   const palette =
     variables && config.mode !== "grayscale"
       ? {
-          surface: variables["--darkr-bg"] ?? PREVIEW_FALLBACK.surface,
-          text: variables["--darkr-text"] ?? PREVIEW_FALLBACK.text,
-          link: variables["--darkr-link"] ?? PREVIEW_FALLBACK.link,
-          muted: variables["--darkr-muted"] ?? PREVIEW_FALLBACK.muted,
+          surface: variables["--nero-bg"] ?? PREVIEW_FALLBACK.surface,
+          text: variables["--nero-text"] ?? PREVIEW_FALLBACK.text,
+          link: variables["--nero-link"] ?? PREVIEW_FALLBACK.link,
+          muted: variables["--nero-muted"] ?? PREVIEW_FALLBACK.muted,
         }
       : PREVIEW_FALLBACK;
   for (const swatch of view.preview.querySelectorAll<HTMLElement>("[data-role]")) {
@@ -339,10 +339,10 @@ function renderStatus(): void {
           "This site already has a dark appearance. Grayscale is the active effect.",
         )
       : resolved.overrideNativeDark
-        ? t("popupNativeOver", "This site has its own dark appearance. Darkr is applied over it.")
+        ? t("popupNativeOver", "This site has its own dark appearance. Nero is applied over it.")
         : t(
             "popupNativeLeft",
-            "This site already has a dark appearance, so Darkr leaves it untouched.",
+            "This site already has a dark appearance, so Nero leaves it untouched.",
           );
   } else {
     view.nativeDarkNotice.hidden = true;
@@ -402,7 +402,7 @@ async function sendPreview(config: ThemeConfig): Promise<void> {
     return;
   }
   try {
-    await browser.tabs.sendMessage(app.tabId, { type: "darkr:preview", config });
+    await browser.tabs.sendMessage(app.tabId, { type: "nero:preview", config });
     app.tabReachable = true;
     app.lastError = "";
   } catch {
@@ -608,7 +608,7 @@ async function initialize(): Promise<void> {
   if (app.tabId) {
     try {
       app.pageStatus = await browser.tabs.sendMessage<ContentStatus>(app.tabId, {
-        type: "darkr:get-status",
+        type: "nero:get-status",
       });
       app.tabReachable = true;
     } catch {

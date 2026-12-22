@@ -12,18 +12,18 @@ import {
   type PageState,
 } from "../shared/extension-api";
 import { preferencesFromStorageChange, readPreferences } from "../shared/preferences";
-import type { DarkrPreferences, ThemeConfig } from "../shared/types";
+import type { NeroPreferences, ThemeConfig } from "../shared/types";
 import { removeLeftovers, TAKEOVER_EVENT } from "./takeover";
 import { ThemeEngine } from "./theme-engine";
 
 declare global {
   interface Window {
     /** Present once a content script runs in this isolated world. */
-    __DARKR_INSTANCE__?: { alive(): boolean };
+    __NERO_INSTANCE__?: { alive(): boolean };
   }
 }
 
-if (!window.__DARKR_INSTANCE__?.alive()) {
+if (!window.__NERO_INSTANCE__?.alive()) {
   const browser = getBrowserApi();
   const engine = new ThemeEngine();
   let currentConfig: ThemeConfig | null = null;
@@ -37,7 +37,7 @@ if (!window.__DARKR_INSTANCE__?.alive()) {
   let orphaned = false;
   // Whether this instance has cleared the page of an earlier one's marks.
   let claimed = false;
-  window.__DARKR_INSTANCE__ = {
+  window.__NERO_INSTANCE__ = {
     alive: () => !orphaned && (!browser || Boolean(browser.runtime.id)),
   };
 
@@ -56,7 +56,7 @@ if (!window.__DARKR_INSTANCE__?.alive()) {
     topHostname !== null || !browser
       ? Promise.resolve()
       : browser.runtime
-          .sendMessage<{ hostname?: string } | undefined>({ type: "darkr:get-top-host" })
+          .sendMessage<{ hostname?: string } | undefined>({ type: "nero:get-top-host" })
           .then((response) => {
             topHostname = response?.hostname || location.hostname;
           })
@@ -69,7 +69,7 @@ if (!window.__DARKR_INSTANCE__?.alive()) {
   // the page would paint unthemed for a few frames. Hold painting until the
   // first resolution, with a hard timeout so a stalled storage call can never
   // leave a page blank.
-  const PREPAINT_ID = "darkr-prepaint";
+  const PREPAINT_ID = "nero-prepaint";
   const PREPAINT_TIMEOUT_MS = 250;
   let prepaintStyle: HTMLStyleElement | null = null;
   let prepaintTimer: number | null = null;
@@ -108,11 +108,11 @@ if (!window.__DARKR_INSTANCE__?.alive()) {
       ? window.matchMedia("(prefers-color-scheme: dark)")
       : null;
   // Under forced colors the user's own high-contrast palette must win, so
-  // Darkr applies nothing. Browsers without the media feature report no match.
+  // Nero applies nothing. Browsers without the media feature report no match.
   const forcedColorsQuery =
     typeof window.matchMedia === "function" ? window.matchMedia("(forced-colors: active)") : null;
   const isSystemDark = (): boolean => systemDarkQuery?.matches ?? true;
-  let latestPreferences: DarkrPreferences | null = null;
+  let latestPreferences: NeroPreferences | null = null;
 
   const applyConfig = (
     config: ThemeConfig,
@@ -150,10 +150,10 @@ if (!window.__DARKR_INSTANCE__?.alive()) {
       return;
     }
     reportedState = state;
-    browser.runtime.sendMessage({ type: "darkr:state", state }).catch(() => undefined);
+    browser.runtime.sendMessage({ type: "nero:state", state }).catch(() => undefined);
   };
 
-  const syncToPreferences = (preferences: DarkrPreferences): void => {
+  const syncToPreferences = (preferences: NeroPreferences): void => {
     if (orphaned) {
       return;
     }
@@ -243,7 +243,7 @@ if (!window.__DARKR_INSTANCE__?.alive()) {
     if (window !== window.top) {
       return false;
     }
-    if (message.type === "darkr:preview" && message.config) {
+    if (message.type === "nero:preview" && message.config) {
       if (livePreviewTimer !== null) {
         window.clearTimeout(livePreviewTimer);
       }
@@ -261,7 +261,7 @@ if (!window.__DARKR_INSTANCE__?.alive()) {
       return false;
     }
 
-    if (message.type === "darkr:get-status") {
+    if (message.type === "nero:get-status") {
       const status: ContentStatus = {
         hostname,
         mode: engine.status.mode,
@@ -363,7 +363,7 @@ if (!window.__DARKR_INSTANCE__?.alive()) {
     }
     livePreviewTimer = window.setTimeout(() => {
       livePreviewTimer = null;
-      // Preferences may have paused Darkr or turned the site off since the
+      // Preferences may have paused Nero or turned the site off since the
       // preview arrived; a late preview must not theme the page again.
       if (themingAllowed && !orphaned) {
         applyConfig(config);

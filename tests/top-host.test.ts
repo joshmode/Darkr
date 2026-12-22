@@ -36,7 +36,7 @@ describe("background top-host answer", () => {
     await import("../src/background/index");
     const respond = vi.fn();
     listener?.(
-      { type: "darkr:get-top-host" },
+      { type: "nero:get-top-host" },
       { tab: { url: "https://top.example/page" } },
       respond,
     );
@@ -74,19 +74,19 @@ describe("keyboard commands", () => {
     await import("../src/background/index");
     onCommand?.("toggle-site");
     await vi.waitFor(() => {
-      const stored = store["darkr.preferences.v1"] as {
+      const stored = store["nero.preferences.v1"] as {
         sites?: Record<string, { policy: string }>;
       };
       expect(stored?.sites?.["news.example"]?.policy).toBe("block");
     });
     onCommand?.("toggle-site");
     await vi.waitFor(() => {
-      const stored = store["darkr.preferences.v1"] as { sites?: Record<string, unknown> };
+      const stored = store["nero.preferences.v1"] as { sites?: Record<string, unknown> };
       expect(stored?.sites?.["news.example"]).toBeUndefined();
     });
     onCommand?.("toggle-everywhere");
     await vi.waitFor(() => {
-      expect((store["darkr.preferences.v1"] as { enabled: boolean }).enabled).toBe(false);
+      expect((store["nero.preferences.v1"] as { enabled: boolean }).enabled).toBe(false);
     });
   });
 });
@@ -112,7 +112,7 @@ describe("injection into open tabs", () => {
         getURL: (path: string) => `chrome-extension://id/${path}`,
       },
       storage: {
-        local: { get: async () => ({ "darkr.onboarding.v1": true }), set: async () => undefined },
+        local: { get: async () => ({ "nero.onboarding.v1": true }), set: async () => undefined },
       },
       tabs: { query: async () => [{ id: 1 }, { id: 2 }, { id: 3 }], create: async () => undefined },
       scripting: { executeScript },

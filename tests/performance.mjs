@@ -11,7 +11,7 @@ import process from "node:process";
 
 const root = process.cwd();
 const extensionPath = join(root, "dist/chrome-extension");
-const KEY = "darkr.preferences.v1";
+const KEY = "nero.preferences.v1";
 
 const cardsPage = (count) => {
   const cards = Array.from(
@@ -25,8 +25,8 @@ body{background:#fff;color:#111;font-family:system-ui;margin:0}
 <script>
 window.__rootWrites = 0;
 new MutationObserver((records) => {
-  for (const r of records) if (r.attributeName === "data-darkr") window.__rootWrites += 1;
-}).observe(document.documentElement, { attributes: true, attributeFilter: ["data-darkr"] });
+  for (const r of records) if (r.attributeName === "data-nero") window.__rootWrites += 1;
+}).observe(document.documentElement, { attributes: true, attributeFilter: ["data-nero"] });
 window.__long = [];
 new PerformanceObserver((list) => {
   for (const e of list.getEntries()) window.__long.push(Math.round(e.duration));
@@ -67,7 +67,7 @@ const server = createServer(async (request, response) => {
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
-const profile = await mkdtemp(join(tmpdir(), "darkr-perf-"));
+const profile = await mkdtemp(join(tmpdir(), "nero-perf-"));
 const context = await chromium.launchPersistentContext(profile, {
   channel: "chromium",
   headless: true,
@@ -107,7 +107,7 @@ async function openCards(count, blocked) {
   await page.goto(`${origin}/cards?n=${count}`, { waitUntil: "load" });
   if (!blocked) {
     await page.waitForFunction(
-      () => document.querySelector(".card:last-child")?.hasAttribute("data-darkr"),
+      () => document.querySelector(".card:last-child")?.hasAttribute("data-nero"),
       null,
       { timeout: 60000 },
     );
@@ -123,8 +123,8 @@ async function openCards(count, blocked) {
   await page.goto(`${origin}/`, { waitUntil: "load" });
   await sleep(500);
   const startup = await page.evaluate(() => ({
-    themedElements: document.querySelectorAll("body [data-darkr]").length,
-    styles: document.querySelectorAll("style#darkr-theme-styles").length,
+    themedElements: document.querySelectorAll("body [data-nero]").length,
+    styles: document.querySelectorAll("style#nero-theme-styles").length,
   }));
   console.log("startup", JSON.stringify(startup));
   if (startup.themedElements === 0 || startup.styles !== 1) failures.push("startup");
@@ -198,7 +198,7 @@ report("R-09 <html> style churn, root attribute writes", results.themed.styleChu
   const page = await context.newPage();
   await page.goto(`${origin}/cards?n=12000`, { waitUntil: "load" });
   await page.waitForFunction(
-    () => document.querySelector(".card:last-child")?.hasAttribute("data-darkr"),
+    () => document.querySelector(".card:last-child")?.hasAttribute("data-nero"),
     null,
     { timeout: 60000 },
   );

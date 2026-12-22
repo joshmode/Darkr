@@ -1,6 +1,6 @@
 {
   "extensionName": {
-    "message": "Darkr",
+    "message": "Nero",
     "description": "Extension name shown in the browser and store."
   },
   "extensionDescription": {
@@ -8,23 +8,23 @@
     "description": "Short description shown in the browser and store (132 characters maximum)."
   },
   "actionTitle": {
-    "message": "Darkr",
+    "message": "Nero",
     "description": "Tooltip of the toolbar button."
   },
   "commandToggleSite": {
-    "message": "Turn Darkr on or off for the current site",
+    "message": "Turn Nero on or off for the current site",
     "description": "Keyboard shortcut description."
   },
   "commandToggleEverywhere": {
-    "message": "Pause or resume Darkr everywhere",
+    "message": "Pause or resume Nero everywhere",
     "description": "Keyboard shortcut description."
   },
-  "popupDarkr": {
-    "message": "Darkr",
+  "popupNero": {
+    "message": "Nero",
     "description": "UI text on the popup page."
   },
-  "popupDarkrOnThisSite": {
-    "message": "Darkr on this site",
+  "popupNeroOnThisSite": {
+    "message": "Nero on this site",
     "description": "UI text on the popup page."
   },
   "popupLoading": {
@@ -32,15 +32,15 @@
     "description": "UI text on the popup page."
   },
   "popupThisSiteAlreadyHas": {
-    "message": "This site already has a dark appearance. Darkr leaves it untouched unless you choose otherwise.",
+    "message": "This site already has a dark appearance. Nero leaves it untouched unless you choose otherwise.",
     "description": "UI text on the popup page."
   },
-  "popupUseDarkrInstead": {
-    "message": "Use Darkr instead",
+  "popupUseNeroInstead": {
+    "message": "Use Nero instead",
     "description": "UI text on the popup page."
   },
-  "popupDarkrCanTReach": {
-    "message": "Darkr can't reach this page yet. If it was just installed or updated, reload the page. Browser pages and the web store are never themed.",
+  "popupNeroCanTReach": {
+    "message": "Nero can't reach this page yet. If it was just installed or updated, reload the page. Browser pages and the web store are never themed.",
     "description": "UI text on the popup page."
   },
   "popupReloadPage": {
@@ -207,8 +207,8 @@
     "message": "Warm light appearance",
     "description": "Accessible label/tooltip on the popup page."
   },
-  "optionsDarkrSettings": {
-    "message": "Darkr Settings",
+  "optionsNeroSettings": {
+    "message": "Nero Settings",
     "description": "UI text on the options page."
   },
   "optionsReadingUtility": {
@@ -239,12 +239,12 @@
     "message": "Leave them as they are (recommended)",
     "description": "UI text on the options page."
   },
-  "optionsApplyDarkrToThem": {
-    "message": "Apply Darkr to them as well",
+  "optionsApplyNeroToThem": {
+    "message": "Apply Nero to them as well",
     "description": "UI text on the options page."
   },
-  "optionsDarkrNormallySkipsPages": {
-    "message": "Darkr normally skips pages that are already dark. Choose “Apply Darkr” to override their dark mode everywhere; you can still change this per site from the toolbar popup.",
+  "optionsNeroNormallySkipsPages": {
+    "message": "Nero normally skips pages that are already dark. Choose “Apply Nero” to override their dark mode everywhere; you can still change this per site from the toolbar popup.",
     "description": "UI text on the options page."
   },
   "optionsDefaultMode": {
@@ -364,7 +364,7 @@
     "description": "UI text on the options page."
   },
   "optionsAlwaysThemesAListed": {
-    "message": "“Always” themes a listed site even while Darkr is paused. “Never” leaves it untouched. Sites without a rule are “Automatic”, which follows the setting below.",
+    "message": "“Always” themes a listed site even while Nero is paused. “Never” leaves it untouched. Sites without a rule are “Automatic”, which follows the setting below.",
     "description": "UI text on the options page."
   },
   "optionsAutomaticSitesFollow": {
@@ -444,7 +444,7 @@
     "description": "UI text on the options page."
   },
   "optionsSettingsStayInLocal": {
-    "message": "Settings stay in local extension storage. Darkr does not collect page text, browsing history, analytics, or account data.",
+    "message": "Settings stay in local extension storage. Nero does not collect page text, browsing history, analytics, or account data.",
     "description": "UI text on the options page."
   },
   "optionsWebsiteAccess": {
@@ -452,7 +452,7 @@
     "description": "UI text on the options page."
   },
   "optionsYourBrowserControlsWhich": {
-    "message": "Your browser controls which sites Darkr can read and restyle. If a page is unchanged, review Darkr’s site access.",
+    "message": "Your browser controls which sites Nero can read and restyle. If a page is unchanged, review Nero’s site access.",
     "description": "UI text on the options page."
   },
   "optionsAboutPermissions": {
@@ -471,8 +471,8 @@
     "message": "Report an issue",
     "description": "UI text on the options page."
   },
-  "optionsDarkr": {
-    "message": "Darkr",
+  "optionsNero": {
+    "message": "Nero",
     "description": "UI text on the options page."
   },
   "optionsUndo": {
@@ -484,11 +484,11 @@
     "description": "UI text on the options page."
   },
   "optionsYourBrowserControlsWhich2": {
-    "message": "Your browser controls which sites Darkr can read and restyle. If a page is unchanged, review Darkr’s site access in browser settings.",
+    "message": "Your browser controls which sites Nero can read and restyle. If a page is unchanged, review Nero’s site access in browser settings.",
     "description": "UI text on the options page."
   },
-  "optionsPauseOrResumeDarkr": {
-    "message": "Pause or resume Darkr everywhere",
+  "optionsPauseOrResumeNero": {
+    "message": "Pause or resume Nero everywhere",
     "description": "Accessible label/tooltip on the options page."
   },
   "optionsPreviewOfTheDefault": {
@@ -515,12 +515,12 @@
     "message": "Close about dialog",
     "description": "Accessible label/tooltip on the options page."
   },
-  "welcomeWelcomeToDarkr": {
-    "message": "Welcome to Darkr",
+  "welcomeWelcomeToNero": {
+    "message": "Welcome to Nero",
     "description": "UI text on the welcome page."
   },
-  "welcomeDarkrRestylesThePages": {
-    "message": "Darkr restyles the pages you read into Dark, Sepia, Grayscale or Warm Light — entirely on your device.",
+  "welcomeNeroRestylesThePages": {
+    "message": "Nero restyles the pages you read into Dark, Sepia, Grayscale or Warm Light — entirely on your device.",
     "description": "UI text on the welcome page."
   },
   "welcomeTryIt": {
@@ -563,8 +563,8 @@
     "message": "Private by design",
     "description": "UI text on the welcome page."
   },
-  "welcomeDarkrMakesNoNetwork": {
-    "message": "Darkr makes no network requests and collects nothing: no analytics, accounts, page text or browsing history. Your settings stay in local extension storage.",
+  "welcomeNeroMakesNoNetwork": {
+    "message": "Nero makes no network requests and collects nothing: no analytics, accounts, page text or browsing history. Your settings stay in local extension storage.",
     "description": "UI text on the welcome page."
   },
   "welcomeOpenSettings": {
@@ -702,11 +702,11 @@
     "description": "Message shown by the extension UI."
   },
   "popupNativeOver": {
-    "message": "This site has its own dark appearance. Darkr is applied over it.",
+    "message": "This site has its own dark appearance. Nero is applied over it.",
     "description": "Message shown by the extension UI."
   },
   "popupNativeLeft": {
-    "message": "This site already has a dark appearance, so Darkr leaves it untouched.",
+    "message": "This site already has a dark appearance, so Nero leaves it untouched.",
     "description": "Message shown by the extension UI."
   },
   "popupReloadToApply": {
@@ -738,19 +738,19 @@
     }
   },
   "badgeOn": {
-    "message": "Darkr — on for this site",
+    "message": "Nero — on for this site",
     "description": "Message shown by the extension UI."
   },
   "badgeOffSite": {
-    "message": "Darkr — off for this site",
+    "message": "Nero — off for this site",
     "description": "Message shown by the extension UI."
   },
   "badgePaused": {
-    "message": "Darkr — paused everywhere",
+    "message": "Nero — paused everywhere",
     "description": "Message shown by the extension UI."
   },
   "badgeUnavailable": {
-    "message": "Darkr — unavailable on this page",
+    "message": "Nero — unavailable on this page",
     "description": "Message shown by the extension UI."
   },
   "optNeverTheme": {
@@ -830,7 +830,7 @@
     "description": "Message shown by the extension UI."
   },
   "optBadFile": {
-    "message": "That file is not a Darkr settings export. Nothing was changed.",
+    "message": "That file is not a Nero settings export. Nothing was changed.",
     "description": "Message shown by the extension UI."
   },
   "optImported": {
@@ -925,7 +925,7 @@
     }
   },
   "optLocalSettings": {
-    "message": "Darkr $VERSION$ · Local settings",
+    "message": "Nero $VERSION$ · Local settings",
     "description": "Message shown by the extension UI.",
     "placeholders": {
       "version": {
@@ -934,15 +934,15 @@
     }
   },
   "welcomeStepPin": {
-    "message": "<b>Pin the icon.</b> Open the puzzle-piece menu in your toolbar and pin Darkr so the switch is one click away.",
+    "message": "<b>Pin the icon.</b> Open the puzzle-piece menu in your toolbar and pin Nero so the switch is one click away.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
   },
   "welcomeStepOpenTabs": {
-    "message": "<b>Tabs already open.</b> Darkr loads into open tabs when it is installed. If one still looks unchanged, reload it.",
+    "message": "<b>Tabs already open.</b> Nero loads into open tabs when it is installed. If one still looks unchanged, reload it.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
   },
   "welcomeStepSwitch": {
-    "message": "<b>Use the switch.</b> The popup turns Darkr on or off for the site you're on, and changes appearance for this site or all sites.",
+    "message": "<b>Use the switch.</b> The popup turns Nero on or off for the site you're on, and changes appearance for this site or all sites.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
   },
   "welcomeStepShortcuts": {

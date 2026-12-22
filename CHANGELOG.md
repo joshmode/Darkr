@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+- Darkr is now **Nero**, with a new crescent logo, icons and wordmark.
+  Settings exported from Darkr can still be imported.
+
 ### Fixed (lead review, L-01 to L-07 in findings.md)
 - Going back to a page restored from the back/forward cache keeps theming new
   content and heals a removed style sheet (L-01).

@@ -13,7 +13,7 @@ import { test } from "node:test";
 const root = process.cwd();
 const fixtureDir = join(root, "tests/fixtures");
 const extensionPath = join(root, "dist/chrome-extension");
-export const PREFERENCES_KEY = "darkr.preferences.v1";
+export const PREFERENCES_KEY = "nero.preferences.v1";
 
 /** Routes whose name differs from the fixture file. */
 const ALIASES = {
@@ -58,7 +58,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const card = document.querySelector("#c3");
     window.__samples.push({
       at: performance.now() - start,
-      themed: document.documentElement.hasAttribute("data-darkr"),
+      themed: document.documentElement.hasAttribute("data-nero"),
       background: getComputedStyle(card).backgroundColor,
     });
     if (performance.now() - start < 1500) requestAnimationFrame(step);
@@ -135,7 +135,7 @@ export async function startEnvironment() {
   env.port = server.address().port;
   env.origin = `http://127.0.0.1:${env.port}`;
   env.altOrigin = `http://localhost:${env.port}`;
-  profile = await mkdtemp(join(tmpdir(), "darkr-e2e-"));
+  profile = await mkdtemp(join(tmpdir(), "nero-e2e-"));
   env.context = await chromium.launchPersistentContext(profile, {
     channel: "chromium",
     headless: true,
@@ -247,7 +247,7 @@ export async function newPage(path, { origin = env.origin, waitUntil = "load" } 
 }
 
 export const isThemed = (frameOrPage) =>
-  frameOrPage.evaluate(() => document.documentElement.hasAttribute("data-darkr"));
+  frameOrPage.evaluate(() => document.documentElement.hasAttribute("data-nero"));
 
 export const waitThemed = (frameOrPage, themed = true, timeout = 5000) =>
   poll(
@@ -262,13 +262,9 @@ export const waitThemed = (frameOrPage, themed = true, timeout = 5000) =>
 /** Wait until the engine has finished its initial work on a themed page. */
 export async function settle(frameOrPage) {
   await waitThemed(frameOrPage);
-  await poll(
-    () => frameOrPage.evaluate(() => !document.querySelector("#darkr-prepaint")),
-    Boolean,
-    {
-      message: "pre-paint hold to be released",
-    },
-  );
+  await poll(() => frameOrPage.evaluate(() => !document.querySelector("#nero-prepaint")), Boolean, {
+    message: "pre-paint hold to be released",
+  });
   // Two frames plus an idle slot cover the engine's rAF / idle batches.
   await frameOrPage.evaluate(
     () =>

@@ -8,7 +8,7 @@ const HOST = "127.0.0.1";
 const storedPreferences = () =>
   env.worker.evaluate(
     async (key) => (await chrome.storage.local.get(key))[key],
-    "darkr.preferences.v1",
+    "nero.preferences.v1",
   );
 
 /**
@@ -35,7 +35,7 @@ async function openPopupFor(page) {
   return popup;
 }
 
-test("popup: the site switch turns Darkr off and on for the site", async () => {
+test("popup: the site switch turns Nero off and on for the site", async () => {
   const page = await newPage("/policy");
   await settle(page);
   const popup = await openPopupFor(page);
@@ -110,7 +110,7 @@ async function openStubbed(file, { sites = {}, status = {} } = {}) {
   await page.addInitScript(
     ({ sites, status }) => {
       const store = {
-        "darkr.preferences.v1": {
+        "nero.preferences.v1": {
           schemaVersion: 2,
           enabled: true,
           defaults: {
@@ -123,7 +123,7 @@ async function openStubbed(file, { sites = {}, status = {} } = {}) {
           },
           sites,
         },
-        "darkr.onboarding.v1": false,
+        "nero.onboarding.v1": false,
       };
       window.chrome = {
         storage: {
@@ -136,7 +136,7 @@ async function openStubbed(file, { sites = {}, status = {} } = {}) {
         tabs: {
           query: async () => [{ id: 1, url: "https://example.com/page" }],
           sendMessage: async (_i, m) =>
-            m.type === "darkr:get-status"
+            m.type === "nero:get-status"
               ? {
                   hostname: "example.com",
                   mode: "dark",

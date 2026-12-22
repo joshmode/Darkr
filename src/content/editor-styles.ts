@@ -1,5 +1,5 @@
 /**
- * Formatting inside editable content. Darkr may not write attributes there, so
+ * Formatting inside editable content. Nero may not write attributes there, so
  * the colours an author (or the person typing) applied are re-stated as style
  * sheet rules that match the markup as it already is: tag, classes and the
  * exact `style` attribute, qualified by the parent's.

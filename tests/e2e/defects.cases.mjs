@@ -27,7 +27,7 @@ const HOST = "127.0.0.1";
 const KNOWN = {};
 
 function defect(id, name, body) {
-  if (KNOWN[id] && !process.env.DARKR_E2E_SHOW_KNOWN) knownBug(id, KNOWN[id], name, body);
+  if (KNOWN[id] && !process.env.NERO_E2E_SHOW_KNOWN) knownBug(id, KNOWN[id], name, body);
   else test(`[${id}] ${name}`, body);
 }
 
@@ -120,7 +120,7 @@ defect("E-04", "contenteditable content is left unmodified", async () => {
   await settle(page);
   await new Promise((done) => setTimeout(done, 300));
   const html = await page.evaluate(() => document.querySelector("#editor").innerHTML);
-  assert.ok(!html.includes("data-darkr") && !html.includes("--darkr"), html);
+  assert.ok(!html.includes("data-nero") && !html.includes("--nero"), html);
   // Untouched markup must still be readable: children inherit the themed colours.
   assert.ok((await contrastAgainstAncestor(page, "#ep", "#editor")) >= 4.5, "editor text contrast");
   assert.notEqual(
@@ -199,7 +199,7 @@ defect("E-07", "role=dialog, buttons and inputs keep the author's intent", async
   assert.ok((await contrastAgainstAncestor(page, "#buy", "#buy")) >= 4.5, "button text contrast");
   const link = await page.evaluate(() => {
     const probe = document.createElement("i");
-    probe.style.color = getComputedStyle(document.documentElement).getPropertyValue("--darkr-link");
+    probe.style.color = getComputedStyle(document.documentElement).getPropertyValue("--nero-link");
     document.body.append(probe);
     const value = getComputedStyle(probe).color;
     probe.remove();
@@ -306,8 +306,8 @@ defect("E-12", "the theme returns after page code resets the root class", async 
 defect("E-12", "the theme returns after page code removes the stylesheet", async () => {
   const page = await newPage("/e01-surfaces");
   await settle(page);
-  await page.evaluate(() => document.querySelector("#darkr-theme-styles").remove());
-  await poll(() => page.evaluate(() => !!document.querySelector("#darkr-theme-styles")), Boolean, {
+  await page.evaluate(() => document.querySelector("#nero-theme-styles").remove());
+  await poll(() => page.evaluate(() => !!document.querySelector("#nero-theme-styles")), Boolean, {
     timeout: 500,
     message: "stylesheet to be reinstalled",
   });
@@ -330,7 +330,7 @@ test("[E-21] nothing is applied under forced colors", async () => {
   await settle(page);
   await page.emulateMedia({ forcedColors: "active" });
   await waitThemed(page, false);
-  assert.equal(await page.evaluate(() => !!document.querySelector("#darkr-theme-styles")), false);
+  assert.equal(await page.evaluate(() => !!document.querySelector("#nero-theme-styles")), false);
   await page.emulateMedia({ forcedColors: "none" });
   await waitThemed(page, true);
 });
@@ -390,16 +390,15 @@ test("[B3] content at the restored scroll position is themed first on a long pag
 test("[B2] a configuration change rewrites the palette without touching elements", async () => {
   const page = await newPage("/e01-surfaces");
   await settle(page);
-  const attr = () =>
-    page.evaluate(() => document.querySelector("#para").getAttribute("data-darkr"));
+  const attr = () => page.evaluate(() => document.querySelector("#para").getAttribute("data-nero"));
   const writes = await page.evaluate(() => {
     window.__attrWrites = 0;
     new MutationObserver((records) => {
-      window.__attrWrites += records.filter((r) => r.attributeName === "data-darkr").length;
+      window.__attrWrites += records.filter((r) => r.attributeName === "data-nero").length;
     }).observe(document.body, {
       attributes: true,
       subtree: true,
-      attributeFilter: ["data-darkr", "style"],
+      attributeFilter: ["data-nero", "style"],
     });
     return 0;
   });

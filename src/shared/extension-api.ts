@@ -1,9 +1,9 @@
 import type { ThemeConfig } from "./types";
 
 export interface RuntimeMessage {
-  type: "darkr:preview" | "darkr:get-status" | "darkr:get-top-host" | "darkr:state";
+  type: "nero:preview" | "nero:get-status" | "nero:get-top-host" | "nero:state";
   config?: ThemeConfig;
-  /** For darkr:state: what the toolbar should show for the sending tab. */
+  /** For nero:state: what the toolbar should show for the sending tab. */
   state?: PageState;
 }
 

@@ -58,12 +58,12 @@ const api = scope.browser ?? scope.chrome;
 
 const titleFor = (state: PageState): string =>
   state === "on"
-    ? t("badgeOn", "Darkr — on for this site")
+    ? t("badgeOn", "Nero — on for this site")
     : state === "off-site"
-      ? t("badgeOffSite", "Darkr — off for this site")
+      ? t("badgeOffSite", "Nero — off for this site")
       : state === "paused"
-        ? t("badgePaused", "Darkr — paused everywhere")
-        : t("badgeUnavailable", "Darkr — unavailable on this page");
+        ? t("badgePaused", "Nero — paused everywhere")
+        : t("badgeUnavailable", "Nero — unavailable on this page");
 
 async function showState(tabId: number, state: PageState): Promise<void> {
   const action = api?.action;
@@ -114,7 +114,7 @@ async function tabSystemDark(tabId: number | undefined): Promise<boolean> {
     return true;
   }
   try {
-    const status = (await api.tabs.sendMessage(tabId, { type: "darkr:get-status" })) as
+    const status = (await api.tabs.sendMessage(tabId, { type: "nero:get-status" })) as
       | { systemDark?: unknown }
       | undefined;
     return typeof status?.systemDark === "boolean" ? status.systemDark : true;
@@ -158,11 +158,11 @@ if (api) {
   // `location.ancestorOrigins` (Safari) ask here; the sender's tab URL is the
   // top-level document's URL.
   api.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (message?.type === "darkr:get-top-host") {
+    if (message?.type === "nero:get-top-host") {
       sendResponse({ hostname: hostnameFromUrl(sender.tab?.url) });
       return false;
     }
-    if (message?.type === "darkr:state" && message.state && sender.tab?.id !== undefined) {
+    if (message?.type === "nero:state" && message.state && sender.tab?.id !== undefined) {
       void showState(sender.tab.id, message.state);
     }
     return false;
