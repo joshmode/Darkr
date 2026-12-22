@@ -159,7 +159,7 @@ test("[R-05] rich-text editor content is readable and keeps its formatting", asy
   );
   assert.equal(await colorOf(page, "#ghost"), "rgba(0, 0, 0, 0)", "transparent text stays hidden");
   const html = await page.evaluate(() => document.querySelector("#ed").innerHTML);
-  assert.ok(!html.includes("data-darkr") && !html.includes("--darkr"), html);
+  assert.ok(!html.includes("data-nero") && !html.includes("--nero"), html);
 });
 
 test("[R-06] author !important rules with an ID selector do not beat the theme", async () => {
@@ -176,22 +176,22 @@ test("[R-06] author !important rules with an ID selector do not beat the theme",
   }
 });
 
-test("[R-14] importing a file that is not a Darkr export changes nothing", async () => {
+test("[R-14] importing a file that is not a Nero export changes nothing", async () => {
   const stored = () =>
     env.worker.evaluate(
       async (key) => (await chrome.storage.local.get(key))[key],
-      "darkr.preferences.v1",
+      "nero.preferences.v1",
     );
   await setPreferences({ schemaVersion: 2 }, { "keep.example": { policy: "block" } });
   const before = await stored();
   const settings = await env.context.newPage();
   await settings.goto(`chrome-extension://${env.extensionId}/options.html`);
-  const file = join(tmpdir(), "darkr-not-an-export.json");
+  const file = join(tmpdir(), "nero-not-an-export.json");
   await writeFile(file, JSON.stringify({ name: "x", version: "1.0.0" }));
   await settings.setInputFiles("#import-file", file);
   await poll(
     () => settings.locator("#data-message").innerText(),
-    (text) => text.includes("not a Darkr"),
+    (text) => text.includes("not a Nero"),
     { message: "import error" },
   );
   assert.deepEqual(await stored(), before);
@@ -251,7 +251,7 @@ test("[R-16] a page that animates colours cannot grow the style sheet without bo
   const rules = await page.evaluate(() => {
     const count = (list) =>
       [...list].reduce((sum, rule) => sum + 1 + (rule.cssRules ? count(rule.cssRules) : 0), 0);
-    return count(document.getElementById("darkr-theme-styles").sheet.cssRules);
+    return count(document.getElementById("nero-theme-styles").sheet.cssRules);
   });
   assert.ok(rules <= 50, `${rules} rules after 7 s of colour animation`);
   const text = await colorOf(page, "#hero p");
@@ -262,7 +262,7 @@ test("[R-20] hover rules that start at the root work, and new sheets only append
   const page = await newPage("/r20-state");
   await settle(page);
   await poll(
-    () => page.evaluate(() => document.getElementById("darkr-theme-styles").sheet.cssRules.length),
+    () => page.evaluate(() => document.getElementById("nero-theme-styles").sheet.cssRules.length),
     (count) => count > 3,
     { message: "state rules to be scanned" },
   );
@@ -274,7 +274,7 @@ test("[R-20] hover rules that start at the root work, and new sheets only append
   assert.ok(luminanceOf(row) < 0.2, `:root .row:hover is ${row}`);
 
   await page.evaluate(() => {
-    window.__sheet = document.getElementById("darkr-theme-styles").sheet;
+    window.__sheet = document.getElementById("nero-theme-styles").sheet;
     const style = document.createElement("style");
     style.textContent = ".late:hover { background: #ffe0e0; color: #600; }";
     document.head.append(style);
@@ -285,7 +285,7 @@ test("[R-20] hover rules that start at the root work, and new sheets only append
   assert.ok(luminanceOf(late) < 0.2, `late rule is ${late}`);
   assert.equal(
     await page.evaluate(
-      () => document.getElementById("darkr-theme-styles").sheet === window.__sheet,
+      () => document.getElementById("nero-theme-styles").sheet === window.__sheet,
     ),
     true,
     "the existing sheet was not rewritten",

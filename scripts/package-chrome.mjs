@@ -8,16 +8,16 @@ const run = promisify(execFile);
 const root = process.cwd();
 const source = path.join(root, "dist", "chrome-extension");
 const releases = path.join(root, "dist", "releases");
-const staging = path.join(releases, "darkr-chrome");
+const staging = path.join(releases, "nero-chrome");
 const manifest = JSON.parse(await readFile(path.join(source, "manifest.json"), "utf8"));
-const zipName = `darkr-chrome-v${manifest.version}.zip`;
+const zipName = `nero-chrome-v${manifest.version}.zip`;
 
 await rm(staging, { recursive: true, force: true });
 await mkdir(releases, { recursive: true });
 await cp(source, staging, { recursive: true });
 await writeFile(
   path.join(staging, "README.txt"),
-  `Darkr ${manifest.version}
+  `Nero ${manifest.version}
 Standalone Chrome extension
 
 Install:
@@ -25,7 +25,7 @@ Install:
 2. Enable Developer mode
 3. Choose "Load unpacked" and select this folder
 
-Darkr stores preferences locally and makes no network requests.
+Nero stores preferences locally and makes no network requests.
 `,
 );
 

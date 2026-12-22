@@ -4,5 +4,5 @@
 <header id="hdr" style="padding:10px"><span>Sticky header</span></header>
 <script>
 window.cycle=(ms)=>new Promise(done=>{const start=performance.now();const f=(t)=>{const h=Math.floor((t-start)/4)%360;document.getElementById('hero').style.backgroundColor=`hsl(${h} 70% 92%)`;const a=Math.min(1,((t-start)%2000)/2000);document.getElementById('hdr').style.backgroundColor=`rgba(255,255,255,${a.toFixed(3)})`;if(t-start<ms) requestAnimationFrame(f); else done();};requestAnimationFrame(f);});
-window.rules=()=>document.getElementById('darkr-theme-styles').sheet.cssRules.length;
+window.rules=()=>document.getElementById('nero-theme-styles').sheet.cssRules.length;
 </script></body></html>

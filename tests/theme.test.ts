@@ -95,9 +95,9 @@ describe("semantic theme tokens", () => {
     expect(tokens).not.toBeNull();
     if (!tokens) return;
     const variables = themeVariables(tokens);
-    expect(variables["--darkr-bg"]).toMatch(/^#[0-9a-f]{6}$/);
-    expect(variables["--darkr-scheme"]).toBe("dark");
-    expect(variables["--darkr-grayscale"]).toBe("0");
+    expect(variables["--nero-bg"]).toMatch(/^#[0-9a-f]{6}$/);
+    expect(variables["--nero-scheme"]).toBe("dark");
+    expect(variables["--nero-grayscale"]).toBe("0");
   });
 
   it("provides user-facing value descriptions", () => {

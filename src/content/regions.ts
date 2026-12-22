@@ -1,7 +1,7 @@
 /**
- * Regions Darkr leaves as authored: pages whose real content is painted by a
+ * Regions Nero leaves as authored: pages whose real content is painted by a
  * canvas or an image (PDF viewers, scanned or converted documents, annotation
- * layers). The colours under an overlay there are pixels Darkr cannot change,
+ * layers). The colours under an overlay there are pixels Nero cannot change,
  * so darkening the container or lightening the overlay makes it unreadable.
  */
 

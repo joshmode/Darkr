@@ -42,7 +42,7 @@ export interface SiteRule {
  */
 export type AutoMode = "globals" | "system";
 
-export interface DarkrPreferences {
+export interface NeroPreferences {
   schemaVersion: 2;
   /** Master switch. "Always" sites are themed even while this is off. */
   enabled: boolean;
@@ -79,7 +79,7 @@ export const DEFAULT_THEME_CONFIG: Readonly<ThemeConfig> = Object.freeze({
   warmth: 35,
 });
 
-export const DEFAULT_PREFERENCES: Readonly<DarkrPreferences> = Object.freeze({
+export const DEFAULT_PREFERENCES: Readonly<NeroPreferences> = Object.freeze({
   schemaVersion: 2,
   enabled: true,
   autoMode: "globals",

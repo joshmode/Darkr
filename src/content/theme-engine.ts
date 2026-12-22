@@ -1,6 +1,6 @@
 import { buildThemeTokens, themeVariables, type ThemeTokens } from "../shared/theme";
 import { ElementRecords } from "./records";
-import { removeLegacyRootClasses } from "./takeover";
+import { LEGACY_STYLE_SELECTOR, removeLegacyRootClasses } from "./takeover";
 import { MEDIA_SELECTOR, VIEWER_SELECTOR, pictureContainer } from "./regions";
 import { layoutLabels, outermostSvg } from "./svg";
 import { MAX_EDITOR_ELEMENTS, editorSelector } from "./editor-styles";
@@ -30,19 +30,19 @@ import {
 } from "../shared/color";
 import { themeConfigsEqual } from "../shared/config";
 
-const STYLE_ID = "darkr-theme-styles";
+const STYLE_ID = "nero-theme-styles";
 /**
  * Active state lives in one attribute on <html>: "semantic" or "grayscale".
  * Page scripts routinely reset `className`, which used to wipe the theme.
  */
-const ROOT_ATTRIBUTE = "data-darkr";
+const ROOT_ATTRIBUTE = "data-nero";
 const SEMANTIC_VALUE = "semantic";
 const GRAYSCALE_VALUE = "grayscale";
 const SEMANTIC_ROOT = `:root[${ROOT_ATTRIBUTE}="${SEMANTIC_VALUE}"]`;
 const GRAYSCALE_ROOT = `:root[${ROOT_ATTRIBUTE}="${GRAYSCALE_VALUE}"]`;
-const IGNORE_ATTRIBUTE = "data-darkr-ignore";
+const IGNORE_ATTRIBUTE = "data-nero-ignore";
 /**
- * Elements carry their themed colours as tokens in one `data-darkr` attribute
+ * Elements carry their themed colours as tokens in one `data-nero` attribute
  * (`s3` surface, `t7` text, `ba2` all borders, `bt4 bb5` single sides, `f1` fill,
  * `k1` stroke) plus the flags `l` (unstyled link), `h` (drop text-shadow) and
  * `u` (root of a region left as authored).
@@ -72,7 +72,7 @@ const SHADOW_SWEEP_DELAY_MS = 800;
 const STATE_SCAN_DELAY_MS = 300;
 /** jsdom cannot compute pseudo-element styles (it logs "not implemented"). */
 const SAMPLE_PSEUDO = typeof navigator === "undefined" || !/jsdom/i.test(navigator.userAgent);
-const ELEMENT_ATTRIBUTE = "data-darkr";
+const ELEMENT_ATTRIBUTE = "data-nero";
 const LINK_TOKEN = "l";
 const NO_SHADOW_TOKEN = "h";
 /** Root of a region left as authored (see regions.ts). */
@@ -109,21 +109,21 @@ const STRIP_LIMIT = 2500;
 /** Removed-node count after which detached bookkeeping is swept. */
 const PRUNE_AFTER_REMOVALS = 1500;
 const ROOT_VARIABLES = [
-  "--darkr-bg",
-  "--darkr-raised",
-  "--darkr-sunken",
-  "--darkr-text",
-  "--darkr-muted",
-  "--darkr-border",
-  "--darkr-link",
-  "--darkr-visited",
-  "--darkr-input-bg",
-  "--darkr-input-text",
-  "--darkr-code-bg",
-  "--darkr-code-text",
-  "--darkr-selection",
-  "--darkr-scheme",
-  "--darkr-grayscale",
+  "--nero-bg",
+  "--nero-raised",
+  "--nero-sunken",
+  "--nero-text",
+  "--nero-muted",
+  "--nero-border",
+  "--nero-link",
+  "--nero-visited",
+  "--nero-input-bg",
+  "--nero-input-text",
+  "--nero-code-bg",
+  "--nero-code-text",
+  "--nero-selection",
+  "--nero-scheme",
+  "--nero-grayscale",
 ] as const;
 
 const SKIP_SUBTREES = new Set([
@@ -170,7 +170,7 @@ interface InspectedElement {
   /** The surface this element paints (own background or backdrop), if any. */
   surface: SurfaceInfo | null;
   /**
-   * A gradient or translucent background Darkr does not remap. Text on it is
+   * A gradient or translucent background Nero does not remap. Text on it is
    * mapped against what is really painted, not against the page surface.
    */
   backdrop: Backdrop | null;
@@ -271,13 +271,13 @@ const rgbKey = (color: Rgba): string => `${color.r},${color.g},${color.b}`;
 // on their transparent text layers, and forcing inherited colours inside one
 // paints the hidden text over the page. Real DOM editors are contenteditable.
 const EDITABLE_SELECTOR = '[contenteditable]:not([contenteditable="false"])';
-const DESIGN_MODE_ATTRIBUTE = "data-darkr-designmode";
+const DESIGN_MODE_ATTRIBUTE = "data-nero-designmode";
 /** Set on <html> when the page paints its own `url()` background on html/body. */
-const PAGE_IMAGE_ATTRIBUTE = "data-darkr-pageimage";
+const PAGE_IMAGE_ATTRIBUTE = "data-nero-pageimage";
 
 /**
  * True for anything inside an editable region, except the region's own root.
- * Darkr must not write attributes or inline styles there: webmail composers,
+ * Nero must not write attributes or inline styles there: webmail composers,
  * CMS editors and note apps serialise that markup, and editors such as
  * ProseMirror and Slate watch their own DOM. The stylesheet makes these
  * subtrees inherit the themed colours instead.
@@ -318,7 +318,7 @@ function isIconMask(style: CSSStyleDeclaration): boolean {
 
 /**
  * A `url()` background that fills the element (a photo, a texture) paints
- * colours Darkr cannot see. A small non-repeating one (an arrow on a select, a
+ * colours Nero cannot see. A small non-repeating one (an arrow on a select, a
  * sprite) does not.
  */
 function isImageFill(style: CSSStyleDeclaration): boolean {
@@ -526,13 +526,13 @@ function detectNativeDark(doc: Document): boolean {
 }
 
 /**
- * Darkr's rules go in a cascade layer: an `!important` declaration in a layer
+ * Nero's rules go in a cascade layer: an `!important` declaration in a layer
  * beats every unlayered `!important` one whatever its specificity, which is how
  * `#app .card p { color: … !important }` themes win or lose. Browsers without
  * layers get the plain rules.
  */
 const SUPPORTS_LAYERS = typeof CSSLayerBlockRule !== "undefined";
-const LAYER = "darkr";
+const LAYER = "nero";
 function layered(css: string): string {
   return SUPPORTS_LAYERS ? `@layer ${LAYER} {\n${css}\n}` : css;
 }
@@ -545,22 +545,22 @@ function buildDocumentCss(tokens: ThemeTokens): string {
   return `@media screen {
 ${SEMANTIC_ROOT} {
   ${variables}
-  accent-color: var(--darkr-link);
-  scrollbar-color: var(--darkr-border) var(--darkr-bg);
+  accent-color: var(--nero-link);
+  scrollbar-color: var(--nero-border) var(--nero-bg);
 }
 }
 ${layered(`@media screen {
 ${SEMANTIC_ROOT} {
-  color-scheme: var(--darkr-scheme) !important;
+  color-scheme: var(--nero-scheme) !important;
 }
-/* A page that paints its own image behind everything keeps its colours: Darkr
+/* A page that paints its own image behind everything keeps its colours: Nero
    would otherwise put light text on a light photo or texture. */
 ${SEMANTIC_ROOT}:not([${PAGE_IMAGE_ATTRIBUTE}]) {
-  background-color: var(--darkr-bg) !important;
+  background-color: var(--nero-bg) !important;
 }
 ${SEMANTIC_ROOT}:not([${PAGE_IMAGE_ATTRIBUTE}]) body {
-  background-color: var(--darkr-bg) !important;
-  color: var(--darkr-text) !important;
+  background-color: var(--nero-bg) !important;
+  color: var(--nero-text) !important;
 }
 ${SEMANTIC_ROOT} :is(${EDITABLE_SELECTOR}) :where(*),
 ${SEMANTIC_ROOT}[${DESIGN_MODE_ATTRIBUTE}] body :where(*) {
@@ -570,10 +570,10 @@ ${SEMANTIC_ROOT}[${DESIGN_MODE_ATTRIBUTE}] body :where(*) {
 /* Links the author left unstyled. Author-coloured links are sampled like any
    other text. */
 ${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${LINK_TOKEN}"] {
-  color: var(--darkr-link) !important;
+  color: var(--nero-link) !important;
 }
 ${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${LINK_TOKEN}"]:visited {
-  color: var(--darkr-visited) !important;
+  color: var(--nero-visited) !important;
 }
 /* Regions painted by a canvas or image keep the page's own light controls. */
 ${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${UNMAPPED_TOKEN}"] {
@@ -581,18 +581,18 @@ ${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${UNMAPPED_TOKEN}"] {
 }
 /* Things sampling cannot reach. */
 ${SEMANTIC_ROOT} :where(input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"]) {
-  accent-color: var(--darkr-link);
+  accent-color: var(--nero-link);
 }
 ${SEMANTIC_ROOT} :where(input, textarea)::placeholder {
-  color: var(--darkr-muted) !important;
+  color: var(--nero-muted) !important;
   opacity: 1 !important;
 }
 ${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${UNMAPPED_TOKEN}"] :where(input, textarea)::placeholder {
   color: GrayText !important;
 }
 ${SEMANTIC_ROOT} :where(input, textarea):-webkit-autofill {
-  -webkit-text-fill-color: var(--darkr-input-text) !important;
-  box-shadow: 0 0 0 1000px var(--darkr-input-bg) inset !important;
+  -webkit-text-fill-color: var(--nero-input-text) !important;
+  box-shadow: 0 0 0 1000px var(--nero-input-bg) inset !important;
 }
 ${SEMANTIC_ROOT} dialog::backdrop {
   background: rgb(0 0 0 / 62%) !important;
@@ -605,7 +605,7 @@ ${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${NO_SHADOW_TOKEN}"] {
   text-shadow: none !important;
 }
 ${GRAYSCALE_ROOT} {
-  filter: grayscale(var(--darkr-grayscale)) !important;
+  filter: grayscale(var(--nero-grayscale)) !important;
 }
 }`)}
 `;
@@ -614,7 +614,7 @@ ${GRAYSCALE_ROOT} {
 function buildShadowCss(): string {
   return `@media screen {
 :host {
-  color: var(--darkr-text, #f4f1ea);
+  color: var(--nero-text, #f4f1ea);
 }
 }
 ${layered(`@media screen {
@@ -706,7 +706,7 @@ export class ThemeEngine {
     this.palette.boost = SUPPORTS_LAYERS ? "" : ":not(#\\#):not(#\\#)";
   }
 
-  /** The CSS colour Darkr currently paints for one role of an element (tests/debugging). */
+  /** The CSS colour Nero currently paints for one role of an element (tests/debugging). */
   paletteValue(element: Element, role: PaletteRole): string | null {
     for (const token of (element.getAttribute(ELEMENT_ATTRIBUTE) ?? "").split(" ")) {
       const entry = this.palette.byToken(token);
@@ -842,7 +842,7 @@ export class ThemeEngine {
 
   /**
    * Watches the root and body for page code that undoes or invalidates the
-   * theme: attribute resets, removal of Darkr's stylesheet, and the page
+   * theme: attribute resets, removal of Nero's stylesheet, and the page
    * switching its own light/dark theme after load.
    */
   private ensureRootObserver(): void {
@@ -966,7 +966,7 @@ export class ThemeEngine {
   /**
    * Native-dark detection normally runs once. A page that applies or toggles
    * its own dark theme later changes root/body attributes; re-run detection
-   * with Darkr's rules off and switch between theming and standing down.
+   * with Nero's rules off and switch between theming and standing down.
    */
   private redetectNativeDark(): void {
     const config = this.state.config;
@@ -1054,7 +1054,7 @@ export class ThemeEngine {
   }
 
   /**
-   * 2.0.0 cannot be told to stop. Keep removing the stylesheet and root classes
+   * A legacy (Darkr) script cannot be told to stop. Keep removing the stylesheet and root classes
    * it may re-create (its element marks do nothing without them).
    */
   guardAgainstLegacy(): void {
@@ -1063,7 +1063,7 @@ export class ThemeEngine {
 
   private removeLegacyMarks(): void {
     removeLegacyRootClasses(this.doc.documentElement);
-    for (const style of this.doc.querySelectorAll(`style#${STYLE_ID}`)) {
+    for (const style of this.doc.querySelectorAll(`style#${STYLE_ID}, ${LEGACY_STYLE_SELECTOR}`)) {
       if (style !== this.style) {
         style.remove();
       }
@@ -1231,7 +1231,7 @@ export class ThemeEngine {
   /**
    * Re-reads the page's sheets. A sheet already seen is reused as long as its
    * rule count is unchanged, and when sheets were only added, only their rules
-   * are appended to Darkr's sheet instead of re-emitting everything.
+   * are appended to Nero's sheet instead of re-emitting everything.
    */
   private scanStateRules(tokens: ThemeTokens): void {
     const seen = new Map<CSSStyleSheet, { length: number; rules: StateRule[] }>();
@@ -1329,7 +1329,7 @@ export class ThemeEngine {
     }
     const outside = `:not([${ELEMENT_ATTRIBUTE}~="${UNMAPPED_TOKEN}"] *)`;
     // A selector that starts at the root (`html.dark a:hover`) keeps its own
-    // root compound: it is merged with Darkr's, not placed under it.
+    // root compound: it is merged with Nero's, not placed under it.
     const selector = rule.selectors
       .map((part) =>
         /^(?::root|html)(?![\w-])/.test(part)
@@ -1381,7 +1381,7 @@ export class ThemeEngine {
       this.style = this.doc.createElement("style");
       this.style.id = STYLE_ID;
       this.style.setAttribute(IGNORE_ATTRIBUTE, "");
-      // First in the document, so the page's own layers rank after Darkr's.
+      // First in the document, so the page's own layers rank after Nero's.
       (this.doc.head ?? this.doc.documentElement).prepend(this.style);
     }
     this.style.textContent = `${buildDocumentCss(tokens)}${this.paletteCss(SEMANTIC_ROOT)}\n${layered(this.editorCss())}\n${layered(this.stateCss())}`;
@@ -1707,9 +1707,9 @@ export class ThemeEngine {
 
   /**
    * Inspects and styles a batch in three phases so layout is never forced
-   * between writes: (1) with Darkr's rules switched off, read every computed
+   * between writes: (1) with Nero's rules switched off, read every computed
    * value the batch needs (this also keeps late elements from sampling
-   * Darkr's own colours); (2) the rules go back on; (3) compute and write,
+   * Nero's own colours); (2) the rules go back on; (3) compute and write,
    * parents before children.
    */
   private processElements(elements: Iterable<Element>): void {
@@ -1728,7 +1728,7 @@ export class ThemeEngine {
     }
 
     // Flagged elements (class swaps) need the page's own colours, so those
-    // batches read with Darkr's rules off. Every other batch reads with the
+    // batches read with Nero's rules off. Every other batch reads with the
     // rules on and corrects inherited values from the records instead: a
     // document-wide switch costs two full style recalculations per batch.
     const flagged = batch.filter((element) => this.resampleQueue.has(element));
@@ -1840,7 +1840,7 @@ export class ThemeEngine {
     }
   }
 
-  /** Call with Darkr's rules off. */
+  /** Call with Nero's rules off. */
   private readEditorRule(element: Element, root: Element): EditorRule | null {
     if (element.hasAttribute(IGNORE_ATTRIBUTE) || isSkippedElement(element)) {
       return null;
@@ -1890,7 +1890,7 @@ export class ThemeEngine {
     if (rule.text) {
       const value =
         rule.text === "link"
-          ? "var(--darkr-link)"
+          ? "var(--nero-link)"
           : rule.text === "transparent"
             ? "transparent"
             : rule.text.value;
@@ -1949,7 +1949,7 @@ export class ThemeEngine {
     }
     // Marks on an element the engine has never inspected were copied with it
     // (cloneNode, a framework reusing rendered markup). Reading through them
-    // would take Darkr's mapped colours for the author's and map them twice.
+    // would take Nero's mapped colours for the author's and map them twice.
     if (element.hasAttribute(ELEMENT_ATTRIBUTE)) {
       element.removeAttribute(ELEMENT_ATTRIBUTE);
     }
@@ -1985,9 +1985,9 @@ export class ThemeEngine {
   }
 
   /**
-   * `contaminated` is true when Darkr's rules are active during the read.
+   * `contaminated` is true when Nero's rules are active during the read.
    * Inherited properties (colour, SVG paint) of an element that merely
-   * inherits then show Darkr's mapped value, so they are replaced by the
+   * inherits then show Nero's mapped value, so they are replaced by the
    * author's original taken from the parent's record. Properties an element
    * declares itself are unaffected.
    */
@@ -2070,7 +2070,7 @@ export class ThemeEngine {
   }
 
   /**
-   * Runs `read` with Darkr's semantic rules switched off so computed styles
+   * Runs `read` with Nero's semantic rules switched off so computed styles
    * are the page's own. The switch is synchronous, so nothing paints between.
    */
   /** The author's value of an inherited property for `node`'s subtree. */
@@ -2500,10 +2500,10 @@ export class ThemeEngine {
     }
     const style = this.doc.createElement("style");
     style.setAttribute(IGNORE_ATTRIBUTE, "");
-    style.setAttribute("data-darkr-shadow-style", "");
+    style.setAttribute("data-nero-shadow-style", "");
     style.textContent = buildShadowCss() + this.paletteCss(":host");
     root.append(style);
-    root.host.setAttribute("data-darkr-shadow", "");
+    root.host.setAttribute("data-nero-shadow", "");
     this.shadowStyles.set(root, style);
     this.observeShadowRoot(root);
   }
@@ -2531,7 +2531,7 @@ export class ThemeEngine {
     this.shadowObservers.clear();
     for (const [root, style] of this.shadowStyles) {
       style.remove();
-      root.host.removeAttribute("data-darkr-shadow");
+      root.host.removeAttribute("data-nero-shadow");
     }
     this.shadowStyles.clear();
   }
@@ -2789,7 +2789,7 @@ export class ThemeEngine {
       if (inspection) {
         // The node may be re-inserted elsewhere (a move reports a removal and
         // an addition). Strip our overrides so it is re-inspected from its
-        // original author colors instead of from Darkr's mapped ones.
+        // original author colors instead of from Nero's mapped ones.
         this.cleanupElement(element);
         this.inspections.delete(element);
       }
@@ -2808,7 +2808,7 @@ export class ThemeEngine {
     this.shadowObservers.delete(root);
     this.shadowStyles.get(root)?.remove();
     this.shadowStyles.delete(root);
-    root.host.removeAttribute("data-darkr-shadow");
+    root.host.removeAttribute("data-nero-shadow");
   }
 
   private cleanupElement(element: Element): void {

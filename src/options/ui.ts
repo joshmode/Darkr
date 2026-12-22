@@ -1,7 +1,7 @@
 import {
   canIncludeSubdomains,
   clearAllSiteAppearances,
-  isDarkrExport,
+  isNeroExport,
   removeSiteRule,
   normalizePreferences,
   normalizeThemeConfig,
@@ -34,7 +34,7 @@ import {
   DEFAULT_THEME_CONFIG,
   MODE_LABELS,
   type AutoMode,
-  type DarkrPreferences,
+  type NeroPreferences,
   type SitePolicy,
   type ThemeConfig,
 } from "../shared/types";
@@ -42,14 +42,14 @@ import { PREFERENCES_STORAGE_KEY } from "../shared/preferences";
 
 localizeDocument();
 const browser = getBrowserApi();
-let preferences: DarkrPreferences | null = null;
+let preferences: NeroPreferences | null = null;
 let saveTimer: number | null = null;
 let lastSerializedPreferences = "";
 
 function byId<T extends HTMLElement>(id: string): T {
   const element = document.getElementById(id);
   if (!element) {
-    throw new Error(`Darkr settings are missing #${id}`);
+    throw new Error(`Nero settings are missing #${id}`);
   }
   return element as unknown as T;
 }
@@ -94,9 +94,9 @@ const undoMessage = byId<HTMLElement>("undo-message");
 const undoButton = byId<HTMLButtonElement>("undo-button");
 
 /** Offers to revert a destructive change instead of asking for confirmation first. */
-let undoSnapshot: DarkrPreferences | null = null;
+let undoSnapshot: NeroPreferences | null = null;
 let undoTimer: number | null = null;
-function offerUndo(message: string, previous: DarkrPreferences): void {
+function offerUndo(message: string, previous: NeroPreferences): void {
   undoSnapshot = previous;
   undoMessage.textContent = message;
   undoBar.hidden = false;
@@ -127,10 +127,10 @@ function renderPreview(config: ThemeConfig): void {
   const variables = tokens && config.mode !== "grayscale" ? themeVariables(tokens) : null;
   const palette = variables
     ? {
-        surface: variables["--darkr-bg"] ?? PREVIEW_FALLBACK.surface,
-        text: variables["--darkr-text"] ?? PREVIEW_FALLBACK.text,
-        link: variables["--darkr-link"] ?? PREVIEW_FALLBACK.link,
-        muted: variables["--darkr-muted"] ?? PREVIEW_FALLBACK.muted,
+        surface: variables["--nero-bg"] ?? PREVIEW_FALLBACK.surface,
+        text: variables["--nero-text"] ?? PREVIEW_FALLBACK.text,
+        link: variables["--nero-link"] ?? PREVIEW_FALLBACK.link,
+        muted: variables["--nero-muted"] ?? PREVIEW_FALLBACK.muted,
       }
     : PREVIEW_FALLBACK;
   for (const swatch of preview.querySelectorAll<HTMLElement>("[data-role]")) {
@@ -465,7 +465,7 @@ async function initialize(): Promise<void> {
   onboardingCard.hidden = !(await needsOnboarding(browser.storage.local));
   lastSerializedPreferences = JSON.stringify(preferences);
   const version = browser.runtime.getManifest().version;
-  versionLine.textContent = t("optLocalSettings", `Darkr ${version} · Local settings`, version);
+  versionLine.textContent = t("optLocalSettings", `Nero ${version} · Local settings`, version);
   aboutVersion.textContent = versionLine.textContent;
   render();
 
@@ -511,7 +511,7 @@ exportButton.addEventListener("click", () => {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "darkr-settings.json";
+  link.download = "nero-settings.json";
   link.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   dataMessage.textContent = t("optExported", "Settings exported.");
@@ -526,8 +526,8 @@ importFile.addEventListener("change", async () => {
   }
   try {
     const parsed: unknown = JSON.parse(await file.text());
-    if (!isDarkrExport(parsed)) {
-      throw new Error("not a Darkr export");
+    if (!isNeroExport(parsed)) {
+      throw new Error("not a Nero export");
     }
     const previous = preferences;
     preferences = normalizePreferences(parsed);
@@ -541,7 +541,7 @@ importFile.addEventListener("change", async () => {
   } catch {
     dataMessage.textContent = t(
       "optBadFile",
-      "That file is not a Darkr settings export. Nothing was changed.",
+      "That file is not a Nero settings export. Nothing was changed.",
     );
   }
 });

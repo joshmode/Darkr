@@ -5,7 +5,7 @@ import {
   type AppearanceEnvironment,
   type AppearanceMode,
   type AutoMode,
-  type DarkrPreferences,
+  type NeroPreferences,
   type DomainPreferences,
   type ResolvedAppearance,
   type SitePolicy,
@@ -99,13 +99,13 @@ export function canIncludeSubdomains(host: string): boolean {
  * parent domain whose rule opted in with `includeSubdomains`. Hostnames that
  * are addresses (IPv4, IPv6) have no parents.
  */
-export function matchSiteRule(preferences: DarkrPreferences, host: string): SiteRule | undefined {
+export function matchSiteRule(preferences: NeroPreferences, host: string): SiteRule | undefined {
   const matched = matchSiteRuleHost(preferences, host);
   return matched === undefined ? undefined : getSiteRule(preferences, matched);
 }
 
 /** The hostname whose rule governs `host` (itself, or a parent that includes subdomains). */
-export function matchSiteRuleHost(preferences: DarkrPreferences, host: string): string | undefined {
+export function matchSiteRuleHost(preferences: NeroPreferences, host: string): string | undefined {
   if (getSiteRule(preferences, host)) {
     return host;
   }
@@ -128,7 +128,7 @@ export function matchSiteRuleHost(preferences: DarkrPreferences, host: string): 
  * overrides it currently inherits (so choosing "This site" never silently
  * replaces an inherited Always or Never).
  */
-function baseRule(preferences: DarkrPreferences, host: string): SiteRule | undefined {
+function baseRule(preferences: NeroPreferences, host: string): SiteRule | undefined {
   const exact = getSiteRule(preferences, host);
   if (exact) {
     return exact;
@@ -143,10 +143,10 @@ function baseRule(preferences: DarkrPreferences, host: string): SiteRule | undef
 
 /** Sets or clears "leave embedded frames alone" for a site (creating the rule if needed). */
 export function setSiteSkipFrames(
-  preferences: DarkrPreferences,
+  preferences: NeroPreferences,
   hostname: string,
   skip: boolean,
-): DarkrPreferences {
+): NeroPreferences {
   const host = hostnamePreferenceKey(hostname);
   if (!host) {
     return preferences;
@@ -169,10 +169,10 @@ export function setSiteSkipFrames(
 
 /** Sets or clears the "include subdomains" flag of an existing rule. */
 export function setSiteIncludeSubdomains(
-  preferences: DarkrPreferences,
+  preferences: NeroPreferences,
   hostname: string,
   include: boolean,
-): DarkrPreferences {
+): NeroPreferences {
   const host = hostnamePreferenceKey(hostname);
   const existing = host ? getSiteRule(preferences, host) : undefined;
   if (!host || !existing || (include && !canIncludeSubdomains(host))) {
@@ -188,7 +188,7 @@ export function setSiteIncludeSubdomains(
  * Looks up a site rule by own key only. Hostnames such as "constructor" are
  * valid and must not resolve to Object.prototype members.
  */
-export function getSiteRule(preferences: DarkrPreferences, host: string): SiteRule | undefined {
+export function getSiteRule(preferences: NeroPreferences, host: string): SiteRule | undefined {
   // Own keys only ("constructor" is a valid hostname). Object.hasOwn needs Safari 15.4.
   return Object.getOwnPropertyDescriptor(preferences.sites, host)
     ? preferences.sites[host]
@@ -220,10 +220,10 @@ function composeRule(
 }
 
 function withRule(
-  preferences: DarkrPreferences,
+  preferences: NeroPreferences,
   host: string,
   rule: SiteRule | null,
-): DarkrPreferences {
+): NeroPreferences {
   const sites = { ...preferences.sites };
   if (rule) {
     sites[host] = rule;
@@ -370,11 +370,11 @@ function migratePreferences(stored: Record<string, unknown>): Record<string, unk
 }
 
 /**
- * Whether `value` looks like a Darkr settings export: a known schema version and
+ * Whether `value` looks like a Nero settings export: a known schema version and
  * at least one of the two sections. Anything else (a package.json, an empty
  * object) would normalise to defaults and silently erase the user's rules.
  */
-export function isDarkrExport(value: unknown): value is Record<string, unknown> {
+export function isNeroExport(value: unknown): value is Record<string, unknown> {
   return (
     isRecord(value) &&
     typeof value.schemaVersion === "number" &&
@@ -385,7 +385,7 @@ export function isDarkrExport(value: unknown): value is Record<string, unknown> 
   );
 }
 
-export function normalizePreferences(input: unknown): DarkrPreferences {
+export function normalizePreferences(input: unknown): NeroPreferences {
   if (!isRecord(input)) {
     return cloneDefaultPreferences();
   }
@@ -456,7 +456,7 @@ export function normalizePreferences(input: unknown): DarkrPreferences {
   };
 }
 
-export function cloneDefaultPreferences(): DarkrPreferences {
+export function cloneDefaultPreferences(): NeroPreferences {
   return {
     schemaVersion: DEFAULT_PREFERENCES.schemaVersion,
     enabled: DEFAULT_PREFERENCES.enabled,
@@ -506,7 +506,7 @@ export function themeConfigToOverrides(
  *   only while the OS is in dark appearance.
  */
 export function resolveAppearance(
-  preferences: DarkrPreferences,
+  preferences: NeroPreferences,
   hostname: string,
   environment: AppearanceEnvironment = {},
 ): ResolvedAppearance {
@@ -529,10 +529,10 @@ export function resolveAppearance(
 }
 
 export function setSiteAppearance(
-  preferences: DarkrPreferences,
+  preferences: NeroPreferences,
   hostname: string,
   config: ThemeConfig,
-): DarkrPreferences {
+): NeroPreferences {
   const host = hostnamePreferenceKey(hostname);
   if (!host) {
     return preferences;
@@ -560,9 +560,9 @@ export function setSiteAppearance(
 
 /** Drops a site's appearance overrides but keeps its policy and native-dark choice. */
 export function clearSiteAppearance(
-  preferences: DarkrPreferences,
+  preferences: NeroPreferences,
   hostname: string,
-): DarkrPreferences {
+): NeroPreferences {
   const host = hostnamePreferenceKey(hostname);
   const rule = host ? getSiteRule(preferences, host) : undefined;
   if (!host || !rule) {
@@ -581,7 +581,7 @@ export function clearSiteAppearance(
   );
 }
 
-export function removeSiteRule(preferences: DarkrPreferences, hostname: string): DarkrPreferences {
+export function removeSiteRule(preferences: NeroPreferences, hostname: string): NeroPreferences {
   const host = hostnamePreferenceKey(hostname);
   if (!host || !getSiteRule(preferences, host)) {
     return preferences;
@@ -590,10 +590,10 @@ export function removeSiteRule(preferences: DarkrPreferences, hostname: string):
 }
 
 export function setSitePolicy(
-  preferences: DarkrPreferences,
+  preferences: NeroPreferences,
   hostname: string,
   policy: SitePolicy,
-): DarkrPreferences {
+): NeroPreferences {
   const host = hostnamePreferenceKey(hostname);
   if (!host) {
     return preferences;
@@ -613,15 +613,15 @@ export function setSitePolicy(
 }
 
 /**
- * Flips Darkr on or off for one site. Off is the "Never" policy. On prefers
+ * Flips Nero on or off for one site. Off is the "Never" policy. On prefers
  * "Automatic" and falls back to "Always" when pausing or the system appearance
  * would otherwise keep the site unthemed.
  */
 export function toggleSiteEnabled(
-  preferences: DarkrPreferences,
+  preferences: NeroPreferences,
   hostname: string,
   environment: AppearanceEnvironment = {},
-): DarkrPreferences {
+): NeroPreferences {
   if (resolveAppearance(preferences, hostname, environment).enabled) {
     return setSitePolicy(preferences, hostname, "block");
   }
@@ -636,10 +636,10 @@ export function toggleSiteEnabled(
  * the global value stores nothing, so the site keeps following the global.
  */
 export function setSiteNativeDarkOverride(
-  preferences: DarkrPreferences,
+  preferences: NeroPreferences,
   hostname: string,
   override: boolean,
-): DarkrPreferences {
+): NeroPreferences {
   const host = hostnamePreferenceKey(hostname);
   if (!host) {
     return preferences;
@@ -660,40 +660,37 @@ export function setSiteNativeDarkOverride(
 }
 
 export function setGlobalNativeDarkOverride(
-  preferences: DarkrPreferences,
+  preferences: NeroPreferences,
   overrideNativeDark: boolean,
-): DarkrPreferences {
+): NeroPreferences {
   return { ...preferences, overrideNativeDark };
 }
 
 export function setDefaultAppearance(
-  preferences: DarkrPreferences,
+  preferences: NeroPreferences,
   config: ThemeConfig,
-): DarkrPreferences {
+): NeroPreferences {
   return {
     ...preferences,
     defaults: normalizeThemeConfig(config, DEFAULT_THEME_CONFIG),
   };
 }
 
-export function setMasterEnabled(
-  preferences: DarkrPreferences,
-  enabled: boolean,
-): DarkrPreferences {
+export function setMasterEnabled(preferences: NeroPreferences, enabled: boolean): NeroPreferences {
   return { ...preferences, enabled };
 }
 
-export function restoreDefaultValues(preferences: DarkrPreferences): DarkrPreferences {
+export function restoreDefaultValues(preferences: NeroPreferences): NeroPreferences {
   return {
     ...preferences,
     defaults: { ...DEFAULT_THEME_CONFIG },
   };
 }
 
-export function clearAllSiteAppearances(preferences: DarkrPreferences): DarkrPreferences {
+export function clearAllSiteAppearances(preferences: NeroPreferences): NeroPreferences {
   return { ...preferences, sites: {} };
 }
 
-export function setAutoMode(preferences: DarkrPreferences, autoMode: AutoMode): DarkrPreferences {
+export function setAutoMode(preferences: NeroPreferences, autoMode: AutoMode): NeroPreferences {
   return { ...preferences, autoMode };
 }

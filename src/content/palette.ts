@@ -6,7 +6,7 @@ import { mapBorderColor, mapSurfaceColor, mapTextColor, parseColorOrNull } from 
  * Themed colours are shared. Instead of writing a custom property onto every
  * element, each distinct (role, author colour, surface) combination becomes one
  * numbered entry, elements carry short tokens in one attribute
- * (`data-darkr="s3 t7"`), and the stylesheet holds one rule per entry. A
+ * (`data-nero="s3 t7"`), and the stylesheet holds one rule per entry. A
  * configuration change recomputes the entries and rewrites the sheet; elements
  * are not touched.
  */
@@ -172,7 +172,7 @@ export class Palette {
     return this.get(role, kind, original, surface, true);
   }
 
-  /** The author's own text colour, restored where Darkr stands aside. */
+  /** The author's own text colour, restored where Nero stands aside. */
   authored(original: Rgba): PaletteEntry {
     return this.get("t", "authored", original, PAGE_SURFACE);
   }
@@ -271,5 +271,5 @@ export class Palette {
 }
 
 function rule(scope: string, entry: PaletteEntry, boost: string): string {
-  return `${scope} [data-darkr~="${entry.token}"]${boost}${PSEUDO[entry.role] ?? ""} { ${PROPERTY[entry.role]}: ${entry.value} !important; }`;
+  return `${scope} [data-nero~="${entry.token}"]${boost}${PSEUDO[entry.role] ?? ""} { ${PROPERTY[entry.role]}: ${entry.value} !important; }`;
 }

@@ -1,8 +1,8 @@
 import { cloneDefaultPreferences, normalizePreferences } from "./config";
-import type { DarkrPreferences } from "./types";
+import type { NeroPreferences } from "./types";
 
-export const PREFERENCES_STORAGE_KEY = "darkr.preferences.v1";
-export const ONBOARDING_STORAGE_KEY = "darkr.onboarding.v1";
+export const PREFERENCES_STORAGE_KEY = "nero.preferences.v1";
+export const ONBOARDING_STORAGE_KEY = "nero.onboarding.v1";
 
 export interface StorageAreaLike {
   get(key: string): Promise<Record<string, unknown>>;
@@ -11,15 +11,15 @@ export interface StorageAreaLike {
 
 /**
  * Reads preferences and lets storage errors propagate. The content script uses
- * this so a failed read never themes a page for someone who paused Darkr.
+ * this so a failed read never themes a page for someone who paused Nero.
  */
-export async function readPreferences(storage: StorageAreaLike): Promise<DarkrPreferences> {
+export async function readPreferences(storage: StorageAreaLike): Promise<NeroPreferences> {
   const stored = await storage.get(PREFERENCES_STORAGE_KEY);
   return normalizePreferences(stored[PREFERENCES_STORAGE_KEY]);
 }
 
 /** Like readPreferences, but falls back to defaults for UI pages that must render. */
-export async function loadPreferences(storage: StorageAreaLike): Promise<DarkrPreferences> {
+export async function loadPreferences(storage: StorageAreaLike): Promise<NeroPreferences> {
   try {
     return await readPreferences(storage);
   } catch {
@@ -29,7 +29,7 @@ export async function loadPreferences(storage: StorageAreaLike): Promise<DarkrPr
 
 export async function savePreferences(
   storage: StorageAreaLike,
-  preferences: DarkrPreferences,
+  preferences: NeroPreferences,
 ): Promise<void> {
   await storage.set({
     [PREFERENCES_STORAGE_KEY]: normalizePreferences(preferences),
@@ -38,7 +38,7 @@ export async function savePreferences(
 
 export function preferencesFromStorageChange(
   changes: Record<string, { newValue?: unknown }>,
-): DarkrPreferences | null {
+): NeroPreferences | null {
   const change = changes[PREFERENCES_STORAGE_KEY];
   if (!change) {
     return null;
