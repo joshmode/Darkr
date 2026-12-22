@@ -5,6 +5,8 @@
 ### Changed
 - Darkr is now **Nero**, with a new crescent logo, icons and wordmark.
   Settings exported from Darkr can still be imported.
+- The extension and store listings are named **Nero Reader**. The popup and
+  settings headers show the wordmark alone.
 
 ### Fixed (lead review, L-01 to L-07 in findings.md)
 - Going back to a page restored from the back/forward cache keeps theming new
