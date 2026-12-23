@@ -237,6 +237,7 @@ body {
 
 .site-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   min-height: 59px;
@@ -250,7 +251,7 @@ body {
 
 .site-row-copy {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 180px;
 }
 
 .site-row-host {
@@ -426,9 +427,12 @@ body {
 
 .site-row-actions {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  justify-content: flex-end;
+  margin-left: auto;
+  gap: 5px 10px;
 }
 
 /* On a phone the controls go under the hostname, and wrap if they must. */
@@ -436,7 +440,12 @@ body {
   .site-row {
     align-items: stretch;
     flex-direction: column;
+    flex-wrap: nowrap;
     gap: 6px;
+  }
+
+  .site-row-copy {
+    flex: 0 0 auto;
   }
 
   .site-row-host {
@@ -445,8 +454,8 @@ body {
   }
 
   .site-row-actions {
-    flex-wrap: wrap;
     justify-content: space-between;
+    margin-left: 0;
     gap: 8px;
   }
 
