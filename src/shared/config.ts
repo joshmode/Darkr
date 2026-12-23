@@ -59,22 +59,31 @@ const SECOND_LEVEL_LABELS = new Set([
   "or",
   "go",
 ]);
-const SHARED_HOSTING_SUFFIXES = new Set([
-  "github.io",
-  "gitlab.io",
-  "herokuapp.com",
-  "vercel.app",
-  "netlify.app",
-  "pages.dev",
-  "workers.dev",
-  "blogspot.com",
-  "wordpress.com",
-  "web.app",
-  "firebaseapp.com",
-  "azurewebsites.net",
-  "cloudfront.net",
-  "s3.amazonaws.com",
-]);
+/**
+ * Hosting platforms whose subdomains belong to different people. A short list
+ * of the common ones; the full Public Suffix List is too large to ship.
+ */
+const SHARED_HOSTING_SUFFIXES = new Set(
+  `github.io githubusercontent.com gitlab.io bitbucket.io codeberg.page sourceforge.io
+  readthedocs.io neocities.org herokuapp.com vercel.app now.sh netlify.app
+  pages.dev workers.dev r2.dev trycloudflare.com fly.dev onrender.com
+  up.railway.app deno.dev surge.sh glitch.me replit.app repl.co
+  codesandbox.io csb.app stackblitz.io ngrok.io ngrok.app ngrok-free.app
+  loca.lt hf.space streamlit.app web.app firebaseapp.com appspot.com
+  run.app cloudfunctions.net googleusercontent.com translate.goog storage.googleapis.com azurewebsites.net
+  azurestaticapps.net azurecontainerapps.io cloudapp.net azureedge.net blob.core.windows.net web.core.windows.net
+  trafficmanager.net sharepoint.com cloudfront.net s3.amazonaws.com elasticbeanstalk.com elb.amazonaws.com
+  amplifyapp.com awsapprunner.com on.aws blogspot.com wordpress.com tumblr.com
+  wixsite.com weebly.com myshopify.com webflow.io framer.website framer.app
+  notion.site carrd.co atlassian.net zendesk.com`.split(/\s+/),
+);
+
+/** A shared suffix, or a domain that contains one (amazonaws.com holds s3.amazonaws.com). */
+function holdsSharedHosting(host: string): boolean {
+  return [...SHARED_HOSTING_SUFFIXES].some(
+    (suffix) => suffix === host || suffix.endsWith(`.${host}`),
+  );
+}
 
 export function canIncludeSubdomains(host: string): boolean {
   if (!host || host.startsWith("[") || /^[\d.]+$/.test(host)) {
@@ -84,7 +93,7 @@ export function canIncludeSubdomains(host: string): boolean {
   if (labels.length < 2) {
     return false;
   }
-  if (SHARED_HOSTING_SUFFIXES.has(host)) {
+  if (holdsSharedHosting(host)) {
     return false;
   }
   const [first, last] = [labels[0] ?? "", labels[labels.length - 1] ?? ""];
