@@ -10,7 +10,7 @@
 - The extension and store listings are named **Nero Reader**. The popup and
   settings headers show the wordmark alone.
 
-### Fixed (pre-launch review, N-01 to N-10 in findings.md)
+### Fixed (pre-launch review, N-01 to N-10)
 - Grayscale mode works again; it had no visible effect (N-01).
 - In the popup, setting a site back to the default look no longer makes the next
   change apply to every site (N-02).
@@ -27,7 +27,7 @@
 - XML feeds and foreign elements no longer stop theming with an error (N-09).
 - The toolbar badge is right after going Back (N-10).
 
-### Fixed (lead review, L-01 to L-07 in findings.md)
+### Fixed (lead review, L-01 to L-07)
 - Going back to a page restored from the back/forward cache keeps theming new
   content and heals a removed style sheet (L-01).
 - A failed storage read no longer lets the shortcut, popup or settings page

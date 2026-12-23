@@ -1,4 +1,4 @@
-// Regression cases for the pre-launch review (N-01 … N-14 in findings.md).
+// Regression cases for the pre-launch review.
 import {
   alphaOf,
   assert,
