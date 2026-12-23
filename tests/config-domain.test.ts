@@ -229,6 +229,18 @@ describe("include subdomains", () => {
     for (const host of ["co.uk", "com.au", "github.io", "localhost", "10.0.0.1", "[::1]"]) {
       expect(canIncludeSubdomains(host)).toBe(false);
     }
+    // Hosting platforms, and the parents of their per-customer domains.
+    for (const host of [
+      "fly.dev",
+      "myshopify.com",
+      "onrender.com",
+      "amazonaws.com",
+      "railway.app",
+      "windows.net",
+    ]) {
+      expect(canIncludeSubdomains(host), host).toBe(false);
+    }
+    expect(canIncludeSubdomains("someone.fly.dev")).toBe(true);
     expect(canIncludeSubdomains("example.com")).toBe(true);
     expect(canIncludeSubdomains("example.co.uk")).toBe(true);
     const preferences = setSiteIncludeSubdomains(
