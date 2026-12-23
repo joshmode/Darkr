@@ -237,6 +237,13 @@ if (!window.__NERO_INSTANCE__?.alive()) {
     engine.recheckAppearance();
   });
 
+  /** Resolves once the browser has drawn; hidden tabs draw nothing, so time out. */
+  const nextFrame = (): Promise<void> =>
+    new Promise((resolve) => {
+      window.requestAnimationFrame(() => window.setTimeout(resolve, 0));
+      window.setTimeout(resolve, 200);
+    });
+
   let hasRefreshedAfterLoad = false;
   const refreshForSettledDocument = async (): Promise<void> => {
     await initialLoad;
@@ -245,6 +252,9 @@ if (!window.__NERO_INSTANCE__?.alive()) {
     }
     hasRefreshedAfterLoad = true;
     await applyResolvedPreferences();
+    // Let the page lay itself out first, so the refresh does not pay for that
+    // in the same long task.
+    await nextFrame();
     engine.refresh();
   };
 
