@@ -91,6 +91,8 @@ const FILL_TOKEN = "w";
 /** Kept out of the page's state rules for text, or for backgrounds (see keepReadable). */
 const KEEP_TEXT_TOKEN = "kt";
 const KEEP_SURFACE_TOKEN = "ks";
+/** Inside an element whose inline `!important` text colour Nero paints over. */
+const PINNED_TOKEN = "i";
 /** Root of a region left as authored (see regions.ts). */
 const UNMAPPED_TOKEN = "u";
 const BORDER_SIDES = [
@@ -176,6 +178,8 @@ const SKIP_TEXT_INSIDE = ".monaco-editor, .CodeMirror, .cm-editor, .ace_editor";
 interface InspectedElement {
   /** Marks added after a hover or focus, kept across restyles. */
   keep?: string[];
+  /** An inline `!important` text colour: no rule can outrank it. */
+  pinned?: Rgba | null;
   background: Rgba | null;
   /** The colour drawing a mask-image icon: a foreground paint, not a surface. */
   mask: Rgba | null;
@@ -433,6 +437,7 @@ function colourSignature(inspection: InspectedElement): string {
   return [
     css(inspection.background),
     css(inspection.text),
+    css(inspection.pinned ?? null),
     inspection.borders.map(css).join(","),
     inspection.samples.backgroundImage,
     inspection.samples.display,
@@ -742,6 +747,11 @@ ${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${NO_SHADOW_TOKEN}"] {
 ${SEMANTIC_ROOT} [${ELEMENT_ATTRIBUTE}~="${FILL_TOKEN}"] {
   -webkit-text-fill-color: currentcolor !important;
 }
+/* What is inside a painted-over colour keeps its own. Weaker than the entry
+   rules, so a locked colour nested in another is still painted over. */
+${SEMANTIC_ROOT} :where([${ELEMENT_ATTRIBUTE}~="${PINNED_TOKEN}"] *) {
+  -webkit-text-fill-color: currentcolor !important;
+}
 /* The variables above belong to the semantic root, so the amount is literal. */
 ${GRAYSCALE_ROOT} {
   filter: grayscale(${tokens.grayscale}) !important;
@@ -759,6 +769,7 @@ function buildShadowCss(): string {
 ${layered(`@media screen {
 :host [${ELEMENT_ATTRIBUTE}~="${NO_SHADOW_TOKEN}"] { text-shadow: none !important; }
 :host [${ELEMENT_ATTRIBUTE}~="${FILL_TOKEN}"] { -webkit-text-fill-color: currentcolor !important; }
+:host :where([${ELEMENT_ATTRIBUTE}~="${PINNED_TOKEN}"] *) { -webkit-text-fill-color: currentcolor !important; }
 }`)}
 `;
 }
@@ -2542,6 +2553,7 @@ export class ThemeEngine {
       blended,
       mask: samples.iconMask ? inspectableColor(samples.background) : null,
       text,
+      pinned: !textControl && importantInline("color") ? inspectableColor(style.color) : null,
       followsColor,
       fill,
       stroke,
@@ -2904,6 +2916,18 @@ export class ThemeEngine {
           mappedText = entry.color;
         }
       }
+    }
+
+    // The colour is locked inline, but the text is painted with the fill
+    // colour, which the element does not set. Only a colour that no longer
+    // reads is painted over.
+    if (
+      inspection.pinned &&
+      bearsText &&
+      !inspection.samples.textFill &&
+      contrastRatio(inspection.pinned, surface.color) < READABLE_CONTRAST
+    ) {
+      marks.push(palette.paint("tf", inspection.pinned, surface.ref).token, PINNED_TOKEN);
     }
 
     if (inspection.mask) {

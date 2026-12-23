@@ -177,3 +177,27 @@ test("[G-3] a page judged while empty is looked at again once it fills in", asyn
     { timeout: 8000, message: "late content to be themed" },
   );
 });
+
+inlinePages["/pinned"] = page(
+  "",
+  `<p id="pinned" style="color:#222 !important">Pinned dark text <b id="child">bold</b>
+   <a href="#" id="link">link</a></p>
+   <div style="background:#fff !important"><span id="kept" style="color:#222 !important">on its own white</span></div>`,
+);
+
+test("[G-6] an inline !important colour that stops reading is painted over", async () => {
+  await setPreferences({ defaults: { ...sepia.defaults, mode: "dark" } });
+  const target = await newPage("/pinned");
+  await settle(target);
+  const fill = (selector) => colorOf(target, selector, "webkitTextFillColor");
+  const behind = () => colorOf(target, "body", "backgroundColor");
+  await poll(
+    async () => ratioOf(await fill("#pinned"), await behind()),
+    (ratio) => ratio >= 4.5,
+    { message: "pinned text to read" },
+  );
+  assert.ok(ratioOf(await fill("#child"), await behind()) >= 4.5, "child text reads");
+  assert.ok(ratioOf(await fill("#link"), await behind()) >= 4.5, "link reads");
+  // On a background that stayed white it already reads, so it is left alone.
+  assert.equal(await fill("#kept"), "rgb(34, 34, 34)");
+});
