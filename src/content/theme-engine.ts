@@ -797,20 +797,23 @@ ${layered(`@media screen {
 `;
 }
 
+/** The page's own body paint, as the theme found it. */
+interface BodyAuthor {
+  text: Rgba | null;
+  fill: Rgba | null;
+  stroke: Rgba | null;
+  image: boolean;
+  gradient: boolean;
+  /** An embedded frame that paints no page background of its own. */
+  clear: boolean;
+  surface: Rgb;
+}
+
 export class ThemeEngine {
   private readonly doc: Document;
   private readonly win: IdleWindow;
   private readonly inspections = new ElementRecords<InspectedElement>();
-  private bodyAuthor: {
-    text: Rgba | null;
-    fill: Rgba | null;
-    stroke: Rgba | null;
-    image: boolean;
-    gradient: boolean;
-    /** An embedded frame that paints no page background of its own. */
-    clear: boolean;
-    surface: Rgb;
-  } | null = null;
+  private bodyAuthor: BodyAuthor | null = null;
   private readonly shadowStyles = new Map<ShadowRoot, NeroSheet>();
   private readonly shadowObservers = new Map<ShadowRoot, MutationObserver>();
   private readonly queuedElements = new Set<Element>();
@@ -842,8 +845,7 @@ export class ThemeEngine {
   private readonly onResourceLoad = (event: Event): void => {
     const target = event.target as Element | null;
     if (target && isSheetElement(target)) {
-      this.sheetsChanged = true;
-      this.scheduleStateScan();
+      this.sheetArrived(target);
     } else if (target?.localName === "img") {
       this.pendingMedia.add(target);
       this.scheduleBatchWork();
@@ -1278,16 +1280,17 @@ export class ThemeEngine {
     ) {
       return;
     }
-    const { nativeDark, signature } = this.readAuthorStyles(() => ({
+    const { nativeDark, signature, body } = this.readAuthorStyles(() => ({
       nativeDark: detectNativeDark(this.doc),
       signature: authorRootSignature(this.doc),
+      body: this.readBodyAuthor(),
     }));
     if (nativeDark !== this.state.nativeDark) {
       this.refresh();
     } else if (signature !== this.rootSignature) {
       // The page re-coloured itself (a theme class on <body>): read it all again.
       this.rootSignature = signature;
-      this.resampleAll();
+      this.resampleAll({ body });
     }
   }
 
@@ -1427,13 +1430,17 @@ export class ThemeEngine {
       this.inspections.size > 0 &&
       !this.abandoned
     ) {
-      const { nativeDark, signature } = this.readAuthorStyles(() => ({
+      // Geometry first, while the layout is still clean: reading the author's
+      // colours restyles every element, so do that once, for everything.
+      const near = this.viewportElements();
+      const { nativeDark, signature, body } = this.readAuthorStyles(() => ({
         nativeDark: detectNativeDark(this.doc),
         signature: authorRootSignature(this.doc),
+        body: this.readBodyAuthor(),
       }));
       if (nativeDark === this.state.nativeDark || overrideNativeDark) {
         this.rootSignature = signature;
-        this.resampleAll();
+        this.resampleAll({ near, body });
         return;
       }
     }
@@ -1442,8 +1449,8 @@ export class ThemeEngine {
   }
 
   /** Re-reads every inspected element, and looks at new ones, those in view first. */
-  private resampleAll(): void {
-    this.bodyAuthor = null;
+  private resampleAll(known?: { near?: Set<Element> | null; body: BodyAuthor }): void {
+    this.bodyAuthor = known?.body ?? null;
     this.sheetsChanged = false;
     this.updatePageAttributes();
     // Everything the engine knows of, plus anything the first pass never saw
@@ -1455,7 +1462,7 @@ export class ThemeEngine {
     for (const element of this.collectElements(this.doc.documentElement)) {
       everything.add(element);
     }
-    const near = this.viewportElements();
+    const near = known?.near !== undefined ? known.near : this.viewportElements();
     const inView: Element[] = [];
     const rest: Element[] = [];
     for (const element of everything) {
@@ -1541,6 +1548,16 @@ export class ThemeEngine {
    * Hover, focus and active colours come from the page's readable style sheets
    * (see state-rules.ts). Re-scanned when sheets are added or finish loading.
    */
+  /**
+   * Notes a style sheet that may recolour what was already read. An inline one
+   * seen while the page is still loading is left to the refresh that follows
+   * DOMContentLoaded: re-reading a large page twice costs a long pause.
+   */
+  private sheetArrived(sheet: Element): void {
+    this.sheetsChanged ||= sheet.localName === "link" || this.doc.readyState !== "loading";
+    this.scheduleStateScan();
+  }
+
   private scheduleStateScan(): void {
     if (this.stateScanTimer !== null) {
       return;
@@ -2698,33 +2715,33 @@ export class ThemeEngine {
     return (pending.get(parent) ?? this.inspections.get(parent))?.[key];
   }
 
-  private getBodyAuthor(): NonNullable<ThemeEngine["bodyAuthor"]> {
-    if (!this.bodyAuthor) {
-      this.bodyAuthor = this.readAuthorStyles(() => {
-        const body = this.doc.body ?? this.doc.documentElement;
-        const style = getComputedStyle(body);
-        const rootStyle = getComputedStyle(this.doc.documentElement);
-        this.usesTransitions ||= [style, rootStyle].some((entry) =>
-          TIMED.test(entry.transitionDuration ?? ""),
-        );
-        const background =
-          opaqueColor(style.backgroundColor) ?? opaqueColor(rootStyle.backgroundColor);
-        const image = isImageFill(style) || isImageFill(rootStyle);
-        const gradient = [style, rootStyle].some((entry) =>
-          entry.backgroundImage?.includes("gradient("),
-        );
-        return {
-          text: inspectableColor(style.color),
-          fill: inspectableColor(style.fill),
-          stroke: inspectableColor(style.stroke),
-          image,
-          gradient: gradient && !image,
-          clear: this.win !== this.win.top && !background && !gradient && !image,
-          surface: background ?? { r: 255, g: 255, b: 255 },
-        };
-      });
-    }
+  private getBodyAuthor(): BodyAuthor {
+    this.bodyAuthor ??= this.readAuthorStyles(() => this.readBodyAuthor());
     return this.bodyAuthor;
+  }
+
+  /** How the page's body paints itself. Call inside readAuthorStyles. */
+  private readBodyAuthor(): BodyAuthor {
+    const body = this.doc.body ?? this.doc.documentElement;
+    const style = getComputedStyle(body);
+    const rootStyle = getComputedStyle(this.doc.documentElement);
+    this.usesTransitions ||= [style, rootStyle].some((entry) =>
+      TIMED.test(entry.transitionDuration ?? ""),
+    );
+    const background = opaqueColor(style.backgroundColor) ?? opaqueColor(rootStyle.backgroundColor);
+    const image = isImageFill(style) || isImageFill(rootStyle);
+    const gradient = [style, rootStyle].some((entry) =>
+      entry.backgroundImage?.includes("gradient("),
+    );
+    return {
+      text: inspectableColor(style.color),
+      fill: inspectableColor(style.fill),
+      stroke: inspectableColor(style.stroke),
+      image,
+      gradient: gradient && !image,
+      clear: this.win !== this.win.top && !background && !gradient && !image,
+      surface: background ?? { r: 255, g: 255, b: 255 },
+    };
   }
 
   private setShadowSheetsDisabled(disabled: boolean): void {
@@ -3224,8 +3241,7 @@ export class ThemeEngine {
       }
       if (record.type === "attributes" && record.attributeName === "media") {
         if (isSheetElement(record.target as Element)) {
-          this.sheetsChanged = true;
-          this.scheduleStateScan();
+          this.sheetArrived(record.target as Element);
         }
         continue;
       }
@@ -3290,15 +3306,11 @@ export class ThemeEngine {
     if (records.some((record) => record.type === "childList" && record.addedNodes.length > 0)) {
       this.scheduleShadowSweep();
     }
-    if (
-      records.some((record) =>
-        [...record.addedNodes, ...record.removedNodes].some(
-          (node) => node.nodeType === Node.ELEMENT_NODE && isSheetElement(node as Element),
-        ),
-      )
-    ) {
-      this.sheetsChanged = true;
-      this.scheduleStateScan();
+    const sheet = records
+      .flatMap((record) => [...record.addedNodes, ...record.removedNodes])
+      .find((node) => node.nodeType === Node.ELEMENT_NODE && isSheetElement(node as Element));
+    if (sheet) {
+      this.sheetArrived(sheet as Element);
     }
     if (this.queuedElements.size > BATCH_SIZE) {
       this.prioritiseNext = true;
