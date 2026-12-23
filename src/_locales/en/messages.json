@@ -639,6 +639,10 @@
     "message": "Not active on this page",
     "description": "Message shown by the extension UI."
   },
+  "optSkipFrames": {
+    "message": "Leave embedded documents alone",
+    "description": "Message shown by the extension UI."
+  },
   "popupOnWhilePaused": {
     "message": "Always on here, even while paused",
     "description": "Message shown by the extension UI."
@@ -988,5 +992,14 @@
   "popupDocumentViewersAndPlayers": {
     "message": "Document viewers and players embedded in this site keep their own colours.",
     "description": "Hint under the embedded-documents switch."
+  },
+  "optRemovedRule": {
+    "message": "Removed the rule for $HOST$.",
+    "description": "Shown with an Undo button after one site rule is removed.",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
   }
 }

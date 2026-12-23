@@ -13,6 +13,7 @@ import {
   setMasterEnabled,
   setSiteIncludeSubdomains,
   setSitePolicy,
+  setSiteSkipFrames,
   hostFromSiteInput,
 } from "../shared/config";
 import { getBrowserApi } from "../shared/extension-api";
@@ -20,8 +21,9 @@ import { localizeDocument, t } from "../shared/i18n";
 import {
   completeOnboarding,
   needsOnboarding,
+  type PreferenceChange,
   readPreferences,
-  savePreferences,
+  updatePreferences,
 } from "../shared/preferences";
 import { contrastDescription, darknessDescription, warmthDescription } from "../shared/theme";
 import {
@@ -86,11 +88,15 @@ const undoBar = byId<HTMLElement>("undo-bar");
 const undoMessage = byId<HTMLElement>("undo-message");
 const undoButton = byId<HTMLButtonElement>("undo-button");
 
-/** Offers to revert a destructive change instead of asking for confirmation first. */
-let undoSnapshot: NeroPreferences | null = null;
+/**
+ * Offers to revert a destructive change instead of asking for confirmation
+ * first. The revert puts back only what was removed, so changes made since,
+ * here or in the popup, survive it.
+ */
+let undoChange: PreferenceChange | null = null;
 let undoTimer: number | null = null;
-function offerUndo(message: string, previous: NeroPreferences): void {
-  undoSnapshot = previous;
+function offerUndo(message: string, revert: PreferenceChange): void {
+  undoChange = revert;
   undoMessage.textContent = message;
   undoBar.hidden = false;
   if (undoTimer !== null) {
@@ -99,7 +105,7 @@ function offerUndo(message: string, previous: NeroPreferences): void {
   undoTimer = window.setTimeout(hideUndo, 12000);
 }
 function hideUndo(): void {
-  undoSnapshot = null;
+  undoChange = null;
   undoBar.hidden = true;
   if (undoTimer !== null) {
     window.clearTimeout(undoTimer);
@@ -107,10 +113,10 @@ function hideUndo(): void {
   }
 }
 undoButton.addEventListener("click", () => {
-  if (undoSnapshot) {
-    preferences = undoSnapshot;
+  if (undoChange) {
+    const revert = undoChange;
     hideUndo();
-    void persistAndRender();
+    void applyChange(revert);
   }
 });
 
@@ -175,6 +181,12 @@ function renderSites(): void {
   const entries = Object.entries(preferences.sites)
     .filter(([host]) => host.includes(query))
     .sort(([a], [b]) => a.localeCompare(b));
+  // Rebuilding the list must not drop the keyboard focus inside it.
+  const focused = sitesList.contains(document.activeElement)
+    ? (document.activeElement as HTMLElement)
+    : null;
+  const focusedHost = focused?.closest<HTMLElement>(".site-row")?.dataset.host;
+  const focusedControl = focused?.dataset.control;
   sitesList.replaceChildren();
   sitesEmpty.hidden = entries.length > 0;
   sitesEmpty.querySelector("p")!.textContent =
@@ -185,6 +197,7 @@ function renderSites(): void {
     const resolved = resolveAppearance(preferences, host);
     const row = document.createElement("li");
     row.className = "site-row";
+    row.dataset.host = host;
 
     const copy = document.createElement("div");
     copy.className = "site-row-copy";
@@ -210,6 +223,7 @@ function renderSites(): void {
 
     const policy = document.createElement("select");
     policy.className = "select site-row-policy";
+    policy.dataset.control = "policy";
     policy.setAttribute("aria-label", t("optPolicyFor", `Policy for ${host}`, host));
     const policies: Array<[SitePolicy, string]> = [
       ["auto", t("optAutomatic", "Automatic")],
@@ -224,30 +238,28 @@ function renderSites(): void {
     }
     policy.value = rule.policy;
     policy.addEventListener("change", () => {
-      if (!preferences) {
-        return;
-      }
-      preferences = setSitePolicy(preferences, host, policy.value as SitePolicy);
-      void persistAndRender();
+      const value = policy.value as SitePolicy;
+      void applyChange((current) => setSitePolicy(current, host, value));
     });
 
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "text-button";
+    remove.dataset.control = "remove";
     remove.textContent = t("optRemove", "Remove");
     remove.setAttribute("aria-label", t("optRemoveRuleFor", `Remove site rule for ${host}`, host));
     remove.addEventListener("click", () => {
-      if (!preferences) {
-        return;
-      }
-      preferences = removeSiteRule(preferences, host);
-      void persistAndRender();
+      offerUndo(t("optRemovedRule", `Removed the rule for ${host}.`, host), (current) =>
+        current.sites[host] ? current : { ...current, sites: { ...current.sites, [host]: rule } },
+      );
+      void applyChange((current) => removeSiteRule(current, host));
     });
 
     const subdomains = document.createElement("label");
     subdomains.className = "site-row-sub";
     const subdomainsBox = document.createElement("input");
     subdomainsBox.type = "checkbox";
+    subdomainsBox.dataset.control = "subdomains";
     subdomainsBox.checked = rule.includeSubdomains === true;
     subdomainsBox.disabled = !canIncludeSubdomains(host);
     if (subdomainsBox.disabled) {
@@ -257,17 +269,34 @@ function renderSites(): void {
       );
     }
     subdomainsBox.addEventListener("change", () => {
-      if (!preferences) {
-        return;
-      }
-      preferences = setSiteIncludeSubdomains(preferences, host, subdomainsBox.checked);
-      void persistAndRender();
+      const include = subdomainsBox.checked;
+      void applyChange((current) => setSiteIncludeSubdomains(current, host, include));
     });
     subdomains.append(subdomainsBox, t("optIncludeSubdomains", "Include subdomains"));
+    actions.append(subdomains);
 
-    actions.append(subdomains, policy, remove);
+    // Set from the popup, so it is shown only where it is on, to be switched off.
+    if (rule.skipFrames) {
+      const frames = document.createElement("label");
+      frames.className = "site-row-sub";
+      const framesBox = document.createElement("input");
+      framesBox.type = "checkbox";
+      framesBox.checked = true;
+      framesBox.dataset.control = "frames";
+      framesBox.addEventListener("change", () => {
+        const skip = framesBox.checked;
+        void applyChange((current) => setSiteSkipFrames(current, host, skip));
+      });
+      frames.append(framesBox, t("optSkipFrames", "Leave embedded documents alone"));
+      actions.append(frames);
+    }
+
+    actions.append(policy, remove);
     row.append(copy, actions);
     sitesList.append(row);
+    if (host === focusedHost && focusedControl) {
+      row.querySelector<HTMLElement>(`[data-control="${focusedControl}"]`)?.focus();
+    }
   }
 }
 
@@ -286,13 +315,17 @@ function render(): void {
     : t("optExtensionPaused", "Extension paused");
 }
 
-async function persistAndRender(): Promise<void> {
+/** Applies a change to what is stored now, then shows the result. */
+async function applyChange(change: PreferenceChange): Promise<void> {
   if (!browser || !preferences) {
     return;
   }
+  preferences = change(preferences);
   try {
-    await savePreferences(browser.storage.local, preferences);
-    lastSerializedPreferences = JSON.stringify(preferences);
+    const saved = await updatePreferences(browser.storage.local, change);
+    lastSerializedPreferences = JSON.stringify(saved);
+    // A slider still being dragged keeps its place; its own save follows.
+    preferences = saveTimer !== null ? { ...saved, defaults: preferences.defaults } : saved;
     extensionStatus.removeAttribute("data-error");
   } catch {
     extensionStatus.setAttribute("data-error", "");
@@ -308,7 +341,10 @@ function schedulePersist(): void {
   }
   saveTimer = window.setTimeout(() => {
     saveTimer = null;
-    void persistAndRender();
+    const defaults = preferences?.defaults;
+    if (defaults) {
+      void applyChange((current) => setDefaultAppearance(current, defaults));
+    }
   }, 180);
 }
 
@@ -339,46 +375,41 @@ for (const input of [background, contrast, sepia, grayscale, warmth]) {
 }
 
 autoMode.addEventListener("change", () => {
-  if (!preferences) {
-    return;
-  }
-  preferences = setAutoMode(preferences, autoMode.value as AutoMode);
-  void persistAndRender();
+  const value = autoMode.value as AutoMode;
+  void applyChange((current) => setAutoMode(current, value));
 });
 
 nativeDarkPolicy.addEventListener("change", () => {
-  if (!preferences) {
-    return;
-  }
-  preferences = setGlobalNativeDarkOverride(preferences, nativeDarkPolicy.value === "override");
-  void persistAndRender();
+  const override = nativeDarkPolicy.value === "override";
+  void applyChange((current) => setGlobalNativeDarkOverride(current, override));
 });
 
 restoreDefaults.addEventListener("click", () => {
   if (!preferences) {
     return;
   }
-  const previous = preferences;
-  preferences = restoreDefaultValues(preferences);
+  const { defaults } = preferences;
   renderDefaults({ ...DEFAULT_THEME_CONFIG });
-  offerUndo(t("optDefaultsRestored", "Default appearance restored."), previous);
-  void persistAndRender();
+  offerUndo(t("optDefaultsRestored", "Default appearance restored."), (current) => ({
+    ...current,
+    defaults,
+  }));
+  void applyChange(restoreDefaultValues);
 });
 
 clearSites.addEventListener("click", () => {
   if (!preferences) {
     return;
   }
-  const count = Object.keys(preferences.sites).length;
-  const previous = preferences;
-  preferences = clearAllSiteAppearances(preferences);
+  const { sites } = preferences;
+  const count = Object.keys(sites).length;
   offerUndo(
     count === 1
       ? t("optRemovedOne", "Removed 1 site rule.")
       : t("optRemovedMany", `Removed ${count} site rules.`, String(count)),
-    previous,
+    (current) => ({ ...current, sites: { ...sites, ...current.sites } }),
   );
-  void persistAndRender();
+  void applyChange(clearAllSiteAppearances);
 });
 
 /** Accepts a bare hostname or a pasted address such as https://example.com/a. */
@@ -398,8 +429,8 @@ siteForm.addEventListener("submit", (event) => {
     fail(t("optEnterHost", "Enter a hostname such as example.com."));
     return;
   }
-  const next = setSitePolicy(preferences, host, sitePolicy.value as SitePolicy);
-  if (next === preferences) {
+  const policy = sitePolicy.value as SitePolicy;
+  if (setSitePolicy(preferences, host, policy) === preferences) {
     fail(
       /:\d+$/.test(host)
         ? t("optNoPorts", "Rules match hostnames only; remove the port number.")
@@ -409,10 +440,9 @@ siteForm.addEventListener("submit", (event) => {
   }
   siteHostname.removeAttribute("aria-invalid");
   siteError.hidden = true;
-  preferences = next;
   siteHostname.value = "";
   sitePolicy.value = "block";
-  void persistAndRender();
+  void applyChange((current) => setSitePolicy(current, host, policy));
 });
 
 async function initialize(): Promise<void> {
@@ -468,8 +498,8 @@ extensionStatus.addEventListener("click", () => {
   if (!preferences) {
     return;
   }
-  preferences = setMasterEnabled(preferences, !preferences.enabled);
-  void persistAndRender();
+  const enabled = !preferences.enabled;
+  void applyChange((current) => setMasterEnabled(current, enabled));
 });
 
 siteSearch.addEventListener("input", renderSites);
@@ -503,14 +533,14 @@ importFile.addEventListener("change", async () => {
       throw new Error("not a Nero export");
     }
     const previous = preferences;
-    preferences = normalizePreferences(parsed);
-    const count = Object.keys(preferences.sites).length;
+    const imported = normalizePreferences(parsed);
+    const count = Object.keys(imported.sites).length;
     dataMessage.textContent =
       count === 1
         ? t("optImportedOne", "Imported settings with 1 site rule.")
         : t("optImportedMany", `Imported settings with ${count} site rules.`, String(count));
-    offerUndo(t("optImported", "Settings imported."), previous);
-    await persistAndRender();
+    offerUndo(t("optImported", "Settings imported."), () => previous);
+    await applyChange(() => imported);
   } catch {
     dataMessage.textContent = t(
       "optBadFile",
