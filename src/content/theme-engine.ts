@@ -1,5 +1,6 @@
 import { buildThemeTokens, themeVariables, type ThemeTokens } from "../shared/theme";
 import { ElementRecords } from "./records";
+import { NeroSheet } from "./sheet";
 import { LEGACY_STYLE_SELECTOR, removeLegacyRootClasses } from "./takeover";
 import { MEDIA_SELECTOR, VIEWER_SELECTOR, pictureContainer } from "./regions";
 import { layoutLabels, outermostSvg } from "./svg";
@@ -71,6 +72,8 @@ const REDETECT_MAX_WAIT_MS = 1500;
 /** Inline properties of <html>/<body> that can change the page's own colours. */
 const ROOT_STYLE_PROPERTIES = ["background-color", "background", "color", "color-scheme"];
 const SHADOW_SWEEP_DELAY_MS = 800;
+/** How often a constructed sheet is checked: page code can drop it unnoticed. */
+const ATTACH_CHECK_MS = 1000;
 const STATE_SCAN_DELAY_MS = 300;
 /** Style sheets that keep arriving re-read the page at most this often. */
 const SHEET_RESAMPLE_GAP_MS = 2000;
@@ -721,7 +724,7 @@ export class ThemeEngine {
     clear: boolean;
     surface: Rgb;
   } | null = null;
-  private readonly shadowStyles = new Map<ShadowRoot, HTMLStyleElement>();
+  private readonly shadowStyles = new Map<ShadowRoot, NeroSheet>();
   private readonly shadowObservers = new Map<ShadowRoot, MutationObserver>();
   private readonly queuedElements = new Set<Element>();
   private observer: MutationObserver | null = null;
@@ -767,7 +770,8 @@ export class ThemeEngine {
       this.updateStateSurfaces(left ? [] : event.composedPath());
     }
   };
-  private style: HTMLStyleElement | null = null;
+  private style: NeroSheet | null = null;
+  private attachTimer: number | null = null;
   private readonly palette = new Palette();
   private batchHandle: number | null = null;
   private idleHandle: number | null = null;
@@ -827,8 +831,10 @@ export class ThemeEngine {
     semanticActive: boolean;
     nativeDark: boolean;
     mode: ThemeConfig["mode"];
+    refused: boolean;
   } {
     return {
+      refused: this.style?.refused === true,
       active: this.doc.documentElement.hasAttribute(ROOT_ATTRIBUTE) && this.state.config !== null,
       semanticActive: this.doc.documentElement.getAttribute(ROOT_ATTRIBUTE) === SEMANTIC_VALUE,
       nativeDark: this.state.nativeDark,
@@ -1062,9 +1068,32 @@ export class ThemeEngine {
     if (root.getAttribute(ROOT_ATTRIBUTE) !== this.desiredRootValue) {
       root.setAttribute(ROOT_ATTRIBUTE, this.desiredRootValue);
     }
+    this.attachSheets();
     if (!this.style?.isConnected) {
+      this.style?.remove();
       this.style = null;
       this.installStyle(tokens);
+    }
+  }
+
+  /** Puts back constructed sheets that page code dropped. */
+  private attachSheets(): void {
+    this.style?.attach();
+    for (const style of this.shadowStyles.values()) {
+      style.attach();
+    }
+  }
+
+  private watchSheets(): void {
+    if (this.attachTimer === null && this.style?.isConstructed) {
+      this.attachTimer = this.win.setInterval(() => this.attachSheets(), ATTACH_CHECK_MS);
+    }
+  }
+
+  private unwatchSheets(): void {
+    if (this.attachTimer !== null) {
+      this.win.clearInterval(this.attachTimer);
+      this.attachTimer = null;
     }
   }
 
@@ -1132,6 +1161,7 @@ export class ThemeEngine {
     }
     this.stateRules = [];
     this.stateSheets = new Map();
+    this.unwatchSheets();
     this.stopObserver();
     this.cancelScheduledWork();
     this.clearElements();
@@ -1168,6 +1198,7 @@ export class ThemeEngine {
       this.win.clearTimeout(this.stateScanTimer);
       this.stateScanTimer = null;
     }
+    this.unwatchSheets();
     this.stopRootObserver();
     this.stopObserver();
     this.cancelScheduledWork();
@@ -1200,7 +1231,7 @@ export class ThemeEngine {
   private removeLegacyMarks(): void {
     removeLegacyRootClasses(this.doc.documentElement);
     for (const style of this.doc.querySelectorAll(`style#${STYLE_ID}, ${LEGACY_STYLE_SELECTOR}`)) {
-      if (style !== this.style) {
+      if (style !== this.style?.node) {
         style.remove();
       }
     }
@@ -1398,7 +1429,7 @@ export class ThemeEngine {
     let rewrite = false;
     const all: StateRule[] = [];
     for (const sheet of Array.from(this.doc.styleSheets)) {
-      if (this.style && sheet.ownerNode === this.style) {
+      if (this.style?.node && sheet.ownerNode === this.style.node) {
         continue;
       }
       let length = -1;
@@ -1436,7 +1467,7 @@ export class ThemeEngine {
     }
     for (const rule of added) {
       if (this.stateRules.includes(rule)) {
-        this.insertRule(this.style, layered(this.stateRuleCss(rule)));
+        this.style.insert(layered(this.stateRuleCss(rule)));
       }
     }
   }
@@ -1579,41 +1610,29 @@ export class ThemeEngine {
   }
 
   private appendPaletteRule(entry: PaletteEntry): void {
-    if (this.style) {
-      this.insertRule(
-        this.style,
-        layered(`@media screen { ${this.palette.rule(SEMANTIC_ROOT, entry)} }`),
-      );
-    }
+    this.style?.insert(layered(`@media screen { ${this.palette.rule(SEMANTIC_ROOT, entry)} }`));
     for (const style of this.shadowStyles.values()) {
-      this.insertRule(style, layered(`@media screen { ${this.palette.rule(":host", entry)} }`));
+      style.insert(layered(`@media screen { ${this.palette.rule(":host", entry)} }`));
     }
-  }
-
-  private insertRule(style: HTMLStyleElement, css: string): void {
-    try {
-      const sheet = style.sheet;
-      if (sheet) {
-        sheet.insertRule(css, sheet.cssRules.length);
-        return;
-      }
-    } catch {
-      // Fall through to the text fallback.
-    }
-    style.append(this.doc.createTextNode(`\n${css}`));
   }
 
   private installStyle(tokens: ThemeTokens): void {
-    if (!this.style) {
-      this.style = this.doc.createElement("style");
-      this.style.id = STYLE_ID;
-      this.style.setAttribute(IGNORE_ATTRIBUTE, "");
+    const css = `${buildDocumentCss(tokens)}${this.paletteCss(SEMANTIC_ROOT)}\n${layered(this.editorCss())}\n${layered(this.stateCss())}`;
+    if (this.style) {
+      this.style.setText(css);
+    } else {
       // First in the document, so the page's own layers rank after Nero's.
-      (this.doc.head ?? this.doc.documentElement).prepend(this.style);
+      this.style = new NeroSheet(
+        this.doc,
+        this.doc.head ?? this.doc.documentElement,
+        css,
+        { id: STYLE_ID, [IGNORE_ATTRIBUTE]: "" },
+        true,
+      );
+      this.watchSheets();
     }
-    this.style.textContent = `${buildDocumentCss(tokens)}${this.paletteCss(SEMANTIC_ROOT)}\n${layered(this.editorCss())}\n${layered(this.stateCss())}`;
     for (const style of this.shadowStyles.values()) {
-      style.textContent = buildShadowCss() + this.paletteCss(":host");
+      style.setText(buildShadowCss() + this.paletteCss(":host"));
     }
   }
 
@@ -2066,9 +2085,7 @@ export class ThemeEngine {
     for (const { selector, rule } of added) {
       if (rule) {
         this.editorRules.set(selector, rule);
-        if (this.style) {
-          this.insertRule(this.style, layered(this.editorRuleCss(selector, rule)));
-        }
+        this.style?.insert(layered(this.editorRuleCss(selector, rule)));
       }
     }
   }
@@ -2354,9 +2371,7 @@ export class ThemeEngine {
 
   private setShadowSheetsDisabled(disabled: boolean): void {
     for (const style of this.shadowStyles.values()) {
-      if (style.sheet) {
-        style.sheet.disabled = disabled;
-      }
+      style.disabled = disabled;
     }
   }
 
@@ -2754,11 +2769,10 @@ export class ThemeEngine {
     if (this.shadowStyles.has(root)) {
       return;
     }
-    const style = this.doc.createElement("style");
-    style.setAttribute(IGNORE_ATTRIBUTE, "");
-    style.setAttribute("data-nero-shadow-style", "");
-    style.textContent = buildShadowCss() + this.paletteCss(":host");
-    root.append(style);
+    const style = new NeroSheet(root, root, buildShadowCss() + this.paletteCss(":host"), {
+      [IGNORE_ATTRIBUTE]: "",
+      "data-nero-shadow-style": "",
+    });
     root.host.setAttribute("data-nero-shadow", "");
     this.shadowStyles.set(root, style);
     this.observeShadowRoot(root);
@@ -2809,7 +2823,7 @@ export class ThemeEngine {
 
   private handleMutations(records: MutationRecord[]): void {
     for (const record of records) {
-      if (record.target === this.style) {
+      if (record.target === this.style?.node) {
         continue;
       }
       if (record.type === "attributes" && record.attributeName === "style") {
@@ -2894,6 +2908,9 @@ export class ThemeEngine {
           }
         }
       }
+    }
+    if (this.style?.isConstructed) {
+      this.attachSheets();
     }
     if (this.removalsSincePrune >= PRUNE_AFTER_REMOVALS) {
       this.pruneDetached();

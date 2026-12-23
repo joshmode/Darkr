@@ -627,6 +627,34 @@
     "message": "El sitio ya tiene una apariencia oscura",
     "description": "Message shown by the extension UI."
   },
+  "popupBlockedBySite": {
+    "message": "Esta página bloquea los estilos de Nero",
+    "description": "Message shown by the extension UI."
+  },
+  "popupNeedsAccess": {
+    "message": "Puede que Nero necesite permiso para este sitio",
+    "description": "Message shown by the extension UI."
+  },
+  "popupNotReached": {
+    "message": "No está activo en esta página",
+    "description": "Message shown by the extension UI."
+  },
+  "popupOnWhilePaused": {
+    "message": "Siempre activo aquí, incluso en pausa",
+    "description": "Message shown by the extension UI."
+  },
+  "popupAllowChrome": {
+    "message": "Para permitirlo, haz clic derecho en el icono de Nero, elige «Puede leer y cambiar datos del sitio» y después «En todos los sitios».",
+    "description": "Message shown by the extension UI."
+  },
+  "popupAllowSafariMac": {
+    "message": "Para permitirlo, haz clic en el icono de Nero en la barra de herramientas de Safari y elige «Permitir siempre en todos los sitios web».",
+    "description": "Message shown by the extension UI."
+  },
+  "popupAllowSafariIos": {
+    "message": "Para permitirlo, abre Ajustes, luego Apps, Safari, Extensiones, Nero Reader, y pon Todos los sitios web en Permitir.",
+    "description": "Message shown by the extension UI."
+  },
   "popupOn": {
     "message": "Activado",
     "description": "Message shown by the extension UI."
@@ -897,6 +925,14 @@
     "message": "<b>Fija el icono.</b> Abre el menú con forma de pieza de puzle de la barra de herramientas y fija Nero para tener el interruptor a un clic.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
   },
+  "welcomeStepAllowMac": {
+    "message": "<b>Permite todos los sitios.</b> Haz clic en el icono de Nero en la barra de herramientas de Safari y elige «Permitir siempre en todos los sitios web». Hasta entonces, Nero solo funciona en los sitios que permitas uno a uno.",
+    "description": "Message shown by the extension UI."
+  },
+  "welcomeStepAllowIos": {
+    "message": "<b>Permite todos los sitios.</b> Abre la app Ajustes, luego Apps, Safari, Extensiones, Nero Reader. Actívalo y pon Todos los sitios web en Permitir.",
+    "description": "Message shown by the extension UI."
+  },
   "welcomeStepOpenTabs": {
     "message": "<b>Pestañas ya abiertas.</b> Nero se carga en las pestañas abiertas al instalarse. Si alguna sigue sin cambiar, recárgala.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
@@ -905,9 +941,17 @@
     "message": "<b>Usa el interruptor.</b> La ventana activa o desactiva Nero en el sitio donde estás y cambia la apariencia de este sitio o de todos.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
   },
+  "welcomeStepSwitchIos": {
+    "message": "<b>Usa el interruptor.</b> En Safari, toca el botón del menú de página junto a la dirección (en iPad, el botón de extensiones) y elige Nero Reader. Ahí puedes activar o desactivar Nero en el sitio actual o cambiar su apariencia.",
+    "description": "Message shown by the extension UI."
+  },
   "welcomeStepShortcuts": {
     "message": "<b>Atajos.</b> <k>Alt</k>+<k>Shift</k>+<k>D</k> activa o desactiva el sitio actual y <k>Alt</k>+<k>Shift</k>+<k>P</k> pausa en todas partes. Puedes cambiarlos en la página de atajos de extensiones de tu navegador.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
+  },
+  "welcomeStepShortcutsMac": {
+    "message": "<b>Atajos.</b> <k>Alt</k>+<k>Shift</k>+<k>D</k> activa o desactiva el sitio actual, <k>Alt</k>+<k>Shift</k>+<k>P</k> pausa en todas partes.",
+    "description": "Message shown by the extension UI."
   },
   "optionsDomainsMatched": {
     "message": "Los dominios coinciden de forma exacta. Un ajuste para <b>example.com</b> no se aplica automáticamente a <b>docs.example.com</b> salvo que marques <b>Incluir subdominios</b> en esa regla. El alias <b>www.</b> se trata como el mismo sitio cuando queda un nombre de host válido.",

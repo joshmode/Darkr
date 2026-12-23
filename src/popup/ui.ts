@@ -27,6 +27,7 @@ import {
   savePreferences as writePreferences,
 } from "../shared/preferences";
 import { localizeDocument, t } from "../shared/i18n";
+import { showPlatformText } from "../shared/platform";
 import { contrastDescription, darknessDescription, warmthDescription } from "../shared/theme";
 import type { AppearanceMode, NeroPreferences, ThemeConfig } from "../shared/types";
 
@@ -47,6 +48,7 @@ function required<T extends Element>(id: string): T {
 }
 
 localizeDocument();
+showPlatformText();
 
 const view = {
   siteToggle: required<HTMLButtonElement>("site-toggle"),
@@ -99,6 +101,8 @@ const app = {
   storageTimer: null as number | null,
   pageStatus: null as ContentStatus | null,
   tabReachable: false,
+  /** The browser withholds the tab's address until the user allows the site. */
+  urlHidden: false,
   loading: true,
   lastError: "",
   /** Our own recent writes (serialised), so their echoes from storage are ignored. */
@@ -220,22 +224,33 @@ function renderStatus(): void {
   const hostKnown = Boolean(app.hostname);
   const canChangePage = Boolean(app.tabId) && hostKnown && app.tabReachable;
 
+  const needsAccess = !hostKnown && app.urlHidden;
   view.hostname.textContent = app.hostname || t("popupUnavailable", "Unavailable on this page");
   const nativeDarkSkipped = Boolean(app.pageStatus?.nativeDark) && !resolved.overrideNativeDark;
-  view.hostStatus.textContent = !hostKnown
-    ? t("popupOnlyStandard", "Only available on standard webpages")
-    : app.lastError
-      ? app.lastError
-      : resolved.policy === "block"
-        ? t("popupOffSite", "Off for this site")
-        : !resolved.enabled
-          ? t("popupPausedEverywhere", "Paused everywhere")
-          : nativeDarkSkipped
-            ? t("popupSiteAlreadyDark", "Site already has a dark appearance")
-            : t("popupOn", "On");
+  view.hostStatus.textContent = needsAccess
+    ? t("popupNeedsAccess", "Nero may need permission for this website")
+    : !hostKnown
+      ? t("popupOnlyStandard", "Only available on standard webpages")
+      : app.lastError
+        ? app.lastError
+        : !canChangePage && !app.loading
+          ? t("popupNotReached", "Not active on this page")
+          : resolved.policy === "block"
+            ? t("popupOffSite", "Off for this site")
+            : !resolved.enabled
+              ? t("popupPausedEverywhere", "Paused everywhere")
+              : nativeDarkSkipped
+                ? t("popupSiteAlreadyDark", "Site already has a dark appearance")
+                : app.pageStatus?.refused
+                  ? t("popupBlockedBySite", "This page blocks Nero's styling")
+                  : !preferences.enabled
+                    ? t("popupOnWhilePaused", "Always on here, even while paused")
+                    : t("popupOn", "On");
 
-  view.siteToggle.setAttribute("aria-checked", String(resolved.enabled));
-  view.siteToggle.classList.toggle("is-on", resolved.enabled);
+  // A page Nero cannot reach is not being themed, whatever the settings say.
+  const showOn = resolved.enabled && (canChangePage || app.loading);
+  view.siteToggle.setAttribute("aria-checked", String(showOn));
+  view.siteToggle.classList.toggle("is-on", showOn);
   view.siteToggle.disabled = !canChangePage;
 
   view.pause.textContent = preferences.enabled
@@ -252,7 +267,7 @@ function renderStatus(): void {
 
   // Collapse the appearance controls when they would do nothing.
   view.appearance.hidden = !canChangePage || !resolved.enabled;
-  view.permissionNotice.hidden = canChangePage || app.loading || !hostKnown;
+  view.permissionNotice.hidden = canChangePage || app.loading || (!hostKnown && !needsAccess);
 
   const scope = effectiveScope();
   const customised = hasSiteOverride();
@@ -573,6 +588,7 @@ async function initialize(): Promise<void> {
   app.preferences = preferences;
   app.hostname = hostnamePreferenceKey(hostnameFromUrl(tab?.url));
   app.tabId = tab?.id;
+  app.urlHidden = Boolean(tab) && !tab?.url;
 
   if (app.tabId) {
     try {
