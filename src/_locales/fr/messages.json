@@ -656,7 +656,7 @@
     "description": "Message shown by the extension UI."
   },
   "popupAllowSafariIos": {
-    "message": "Pour l'autoriser, ouvrez Réglages, puis Apps, Safari, Extensions, Nero Reader, et réglez Tous les sites web sur Autoriser.",
+    "message": "Pour l'autoriser, ouvrez Réglages, cherchez Safari (dans Apps), puis Extensions et Nero Reader, et réglez Tous les sites web sur Autoriser.",
     "description": "Message shown by the extension UI."
   },
   "popupOn": {
@@ -934,7 +934,7 @@
     "description": "Message shown by the extension UI."
   },
   "welcomeStepAllowIos": {
-    "message": "<b>Autorisez tous les sites.</b> Ouvrez l'app Réglages, puis Apps, Safari, Extensions, Nero Reader. Activez-le et réglez Tous les sites web sur Autoriser.",
+    "message": "<b>Autorisez tous les sites.</b> Ouvrez l'app Réglages, cherchez Safari (dans Apps), puis Extensions et Nero Reader. Activez-le et réglez Tous les sites web sur Autoriser.",
     "description": "Message shown by the extension UI."
   },
   "welcomeStepOpenTabs": {

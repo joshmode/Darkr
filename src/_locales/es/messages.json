@@ -656,7 +656,7 @@
     "description": "Message shown by the extension UI."
   },
   "popupAllowSafariIos": {
-    "message": "Para permitirlo, abre Ajustes, luego Apps, Safari, Extensiones, Nero Reader, y pon Todos los sitios web en Permitir.",
+    "message": "Para permitirlo, abre Ajustes, busca Safari (dentro de Apps), luego Extensiones y Nero Reader, y pon Todos los sitios web en Permitir.",
     "description": "Message shown by the extension UI."
   },
   "popupOn": {
@@ -934,7 +934,7 @@
     "description": "Message shown by the extension UI."
   },
   "welcomeStepAllowIos": {
-    "message": "<b>Permite todos los sitios.</b> Abre la app Ajustes, luego Apps, Safari, Extensiones, Nero Reader. Actívalo y pon Todos los sitios web en Permitir.",
+    "message": "<b>Permite todos los sitios.</b> Abre la app Ajustes, busca Safari (dentro de Apps), luego Extensiones y Nero Reader. Actívalo y pon Todos los sitios web en Permitir.",
     "description": "Message shown by the extension UI."
   },
   "welcomeStepOpenTabs": {

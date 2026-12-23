@@ -656,7 +656,7 @@
     "description": "Message shown by the extension UI."
   },
   "popupAllowSafariIos": {
-    "message": "To allow it, open Settings, then Apps, Safari, Extensions, Nero Reader, and set All Websites to Allow.",
+    "message": "To allow it, open Settings, find Safari (under Apps), then Extensions and Nero Reader, and set All Websites to Allow.",
     "description": "Message shown by the extension UI."
   },
   "popupOn": {
@@ -934,7 +934,7 @@
     "description": "Message shown by the extension UI."
   },
   "welcomeStepAllowIos": {
-    "message": "<b>Allow every website.</b> Open the Settings app, then Apps, Safari, Extensions, Nero Reader. Turn it on and set All Websites to Allow.",
+    "message": "<b>Allow every website.</b> Open the Settings app, find Safari (under Apps), then Extensions and Nero Reader. Turn it on and set All Websites to Allow.",
     "description": "Message shown by the extension UI."
   },
   "welcomeStepOpenTabs": {
