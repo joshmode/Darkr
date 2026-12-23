@@ -283,6 +283,13 @@ test("[U-6/7/8] settings keep focus, show embedded-document rules and undo one r
     (control) => control === "subdomains",
     { message: "focus to stay on the checkbox" },
   );
+  // Just above the phone layout, a row with every control still fits.
+  await target.setViewportSize({ width: 660, height: 800 });
+  const overflow = () =>
+    target.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+  assert.equal(await overflow(), 0);
   const frames = row.locator('[data-control="frames"]');
   assert.equal(await frames.isChecked(), true);
   await frames.uncheck();
