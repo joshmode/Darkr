@@ -10,6 +10,22 @@
 - The extension and store listings are named **Nero Reader**. The popup and
   settings headers show the wordmark alone.
 
+### Fixed (launch readiness review)
+- Sites that forbid inline styles are themed in Safari.
+- The settings page and popup fit a phone screen, with larger touch targets,
+  and the setup steps match Safari on a Mac and on an iPhone.
+- Hover text stays readable in Sepia and Warm Light; nested and shadow-page
+  hover effects are themed.
+- A page is themed again when the system switches from dark to light, and when
+  a site changes its own theme.
+- A light site with a dark page background is no longer taken for a dark one.
+- Copied text keeps the page's colours, not Nero's.
+- Dark inline colours marked `!important` stay readable.
+- A page that keeps removing Nero's marker can no longer freeze the tab.
+- Two windows changing settings no longer overwrite each other. Removing one
+  site rule can be undone.
+- Very large pages pause for less time while they are themed.
+
 ### Fixed (pre-launch review, N-01 to N-10)
 - Grayscale mode works again; it had no visible effect (N-01).
 - In the popup, setting a site back to the default look no longer makes the next
