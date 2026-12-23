@@ -219,3 +219,25 @@ body {
   min-height: 32px;
   font-size: 13px;
 }
+
+@media (pointer: coarse) {
+  .scope-control button,
+  .link-button,
+  .footer .text-button {
+    min-height: 44px;
+  }
+
+  .link-button {
+    min-width: 44px;
+  }
+}
+
+/* A phone shows the popup as a sheet as wide as the screen, not a 340px box. */
+@media (pointer: coarse) and (max-device-width: 600px) {
+  html,
+  body {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+}

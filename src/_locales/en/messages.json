@@ -627,6 +627,34 @@
     "message": "Site already has a dark appearance",
     "description": "Message shown by the extension UI."
   },
+  "popupBlockedBySite": {
+    "message": "This page blocks Nero's styling",
+    "description": "Message shown by the extension UI."
+  },
+  "popupNeedsAccess": {
+    "message": "Nero may need permission for this website",
+    "description": "Message shown by the extension UI."
+  },
+  "popupNotReached": {
+    "message": "Not active on this page",
+    "description": "Message shown by the extension UI."
+  },
+  "popupOnWhilePaused": {
+    "message": "Always on here, even while paused",
+    "description": "Message shown by the extension UI."
+  },
+  "popupAllowChrome": {
+    "message": "To allow it, right-click the Nero icon, choose “This can read and change site data”, then “On all sites”.",
+    "description": "Message shown by the extension UI."
+  },
+  "popupAllowSafariMac": {
+    "message": "To allow it, click the Nero icon in Safari's toolbar and choose “Always Allow on Every Website”.",
+    "description": "Message shown by the extension UI."
+  },
+  "popupAllowSafariIos": {
+    "message": "To allow it, open Settings, then Apps, Safari, Extensions, Nero Reader, and set All Websites to Allow.",
+    "description": "Message shown by the extension UI."
+  },
   "popupOn": {
     "message": "On",
     "description": "Message shown by the extension UI."
@@ -897,6 +925,14 @@
     "message": "<b>Pin the icon.</b> Open the puzzle-piece menu in your toolbar and pin Nero so the switch is one click away.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
   },
+  "welcomeStepAllowMac": {
+    "message": "<b>Allow every website.</b> Click the Nero icon in Safari's toolbar and choose “Always Allow on Every Website”. Until you do, Nero only works on the sites you allow one at a time.",
+    "description": "Message shown by the extension UI."
+  },
+  "welcomeStepAllowIos": {
+    "message": "<b>Allow every website.</b> Open the Settings app, then Apps, Safari, Extensions, Nero Reader. Turn it on and set All Websites to Allow.",
+    "description": "Message shown by the extension UI."
+  },
   "welcomeStepOpenTabs": {
     "message": "<b>Tabs already open.</b> Nero loads into open tabs when it is installed. If one still looks unchanged, reload it.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
@@ -905,9 +941,17 @@
     "message": "<b>Use the switch.</b> The popup turns Nero on or off for the site you're on, and changes appearance for this site or all sites.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
   },
+  "welcomeStepSwitchIos": {
+    "message": "<b>Use the switch.</b> In Safari, tap the page menu button next to the address (on iPad, the extensions button) and choose Nero Reader. There you can turn Nero on or off for the site you're on, or change how it looks.",
+    "description": "Message shown by the extension UI."
+  },
   "welcomeStepShortcuts": {
     "message": "<b>Shortcuts.</b> <k>Alt</k>+<k>Shift</k>+<k>D</k> toggles the current site, <k>Alt</k>+<k>Shift</k>+<k>P</k> pauses everywhere. You can change them in your browser's extension shortcuts page.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
+  },
+  "welcomeStepShortcutsMac": {
+    "message": "<b>Shortcuts.</b> <k>Alt</k>+<k>Shift</k>+<k>D</k> toggles the current site, <k>Alt</k>+<k>Shift</k>+<k>P</k> pauses everywhere.",
+    "description": "Message shown by the extension UI."
   },
   "optionsDomainsMatched": {
     "message": "Domains are matched exactly. A setting for <b>example.com</b> does not automatically apply to <b>docs.example.com</b> unless you tick <b>Include subdomains</b> on that rule. The <b>www.</b> alias is treated as the same site when it leaves a valid hostname.",

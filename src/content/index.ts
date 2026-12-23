@@ -13,6 +13,7 @@ import {
 } from "../shared/extension-api";
 import { preferencesFromStorageChange, readPreferences } from "../shared/preferences";
 import type { NeroPreferences, ThemeConfig } from "../shared/types";
+import { NeroSheet } from "./sheet";
 import { removeLeftovers, TAKEOVER_EVENT } from "./takeover";
 import { ThemeEngine } from "./theme-engine";
 
@@ -71,7 +72,7 @@ if (!window.__NERO_INSTANCE__?.alive()) {
   // leave a page blank.
   const PREPAINT_ID = "nero-prepaint";
   const PREPAINT_TIMEOUT_MS = 250;
-  let prepaintStyle: HTMLStyleElement | null = null;
+  let prepaintStyle: NeroSheet | null = null;
   let prepaintTimer: number | null = null;
   const holdPainting = (): void => {
     // Subframes (ads, embeds, viewers) are not held: only the top document
@@ -87,10 +88,12 @@ if (!window.__NERO_INSTANCE__?.alive()) {
     ) {
       return;
     }
-    prepaintStyle = document.createElement("style");
-    prepaintStyle.id = PREPAINT_ID;
-    prepaintStyle.textContent = "html { visibility: hidden !important; }";
-    document.documentElement.append(prepaintStyle);
+    prepaintStyle = new NeroSheet(
+      document,
+      document.documentElement,
+      "html { visibility: hidden !important; }",
+      { id: PREPAINT_ID },
+    );
     prepaintTimer = window.setTimeout(releasePainting, PREPAINT_TIMEOUT_MS);
   };
   function releasePainting(): void {
@@ -284,6 +287,7 @@ if (!window.__NERO_INSTANCE__?.alive()) {
         semanticActive: engine.status.semanticActive,
         nativeDark: engine.status.nativeDark,
         active: engine.status.active,
+        refused: engine.status.refused,
         systemDark: isSystemDark(),
       };
       sendResponse(status);
