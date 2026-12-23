@@ -62,11 +62,31 @@ const OBSERVED_ATTRIBUTES = [
   "aria-expanded",
   "aria-hidden",
   "data-state",
+  "data-theme",
+  "data-bs-theme",
   // A sheet switched on after it loaded: <link media="print" onload="…">.
   "media",
 ];
-const RESAMPLE_ATTRIBUTES = new Set(["class", "aria-expanded", "aria-hidden", "data-state"]);
-const ROOT_WATCHED_ATTRIBUTES = [ROOT_ATTRIBUTE, "class", "data-theme", "data-color-mode", "style"];
+const RESAMPLE_ATTRIBUTES = new Set([
+  "class",
+  "aria-expanded",
+  "aria-hidden",
+  "data-state",
+  "data-theme",
+  "data-bs-theme",
+]);
+/** Attributes of <html> and <body> that pages switch their own themes with. */
+const ROOT_WATCHED_ATTRIBUTES = [
+  ROOT_ATTRIBUTE,
+  "class",
+  "data-theme",
+  "data-color-mode",
+  "data-color-scheme",
+  "data-mui-color-scheme",
+  "data-bs-theme",
+  "data-mode",
+  "style",
+];
 /** Quiet time before native-dark detection reruns, and the longest it may be put off. */
 const REDETECT_DELAY_MS = 400;
 /** Time a page is given to react to a change of the system's appearance. */
@@ -78,6 +98,9 @@ const ROOT_STYLE_PROPERTIES = ["background-color", "background", "color", "color
 const SHADOW_SWEEP_DELAY_MS = 800;
 /** How often a constructed sheet is checked: page code can drop it unnoticed. */
 const ATTACH_CHECK_MS = 1000;
+/** Restorations of the root mark within a second before answering more slowly. */
+const HEAL_LIMIT = 10;
+const HEAL_BACKOFF_MS = 500;
 const STATE_SCAN_DELAY_MS = 300;
 /** Style sheets that keep arriving re-read the page at most this often. */
 const SHEET_RESAMPLE_GAP_MS = 2000;
@@ -849,6 +872,11 @@ export class ThemeEngine {
   };
   private style: NeroSheet | null = null;
   private attachTimer: number | null = null;
+  /** Nero's colours are off while the browser copies the selection. */
+  private lifted = false;
+  private heals = 0;
+  private healWindowStart = 0;
+  private healTimer: number | null = null;
   private readonly palette = new Palette();
   private batchHandle: number | null = null;
   private idleHandle: number | null = null;
@@ -988,6 +1016,7 @@ export class ThemeEngine {
     this.refreshCurrentColorSelectors();
     this.doc.addEventListener("load", this.onResourceLoad, true);
     this.watchPointerState(isSemantic);
+    this.watchCopy(isSemantic);
 
     if (wasSemantic && !isSemantic) {
       this.clearElements();
@@ -1133,16 +1162,49 @@ export class ThemeEngine {
   }
 
   /** Puts back the root attribute or stylesheet when page code removed them. */
+  /**
+   * Page code that keeps removing what Nero adds, answered at once each time,
+   * would trade turns with it forever and freeze the tab. Past a few in a
+   * second, the next answer waits.
+   */
+  private mustWaitToHeal(): boolean {
+    const now = Date.now();
+    if (now - this.healWindowStart > 1000) {
+      this.healWindowStart = now;
+      this.heals = 0;
+    }
+    this.heals += 1;
+    if (this.heals <= HEAL_LIMIT) {
+      return false;
+    }
+    this.healTimer ??= this.win.setTimeout(() => {
+      this.healTimer = null;
+      this.healRoot();
+    }, HEAL_BACKOFF_MS);
+    return true;
+  }
+
+  private clearHealTimer(): void {
+    if (this.healTimer !== null) {
+      this.win.clearTimeout(this.healTimer);
+      this.healTimer = null;
+    }
+  }
+
   private healRoot(): void {
     if (this.legacyGuard) {
       this.removeLegacyMarks();
     }
     const tokens = this.state.tokens;
-    if (!tokens || this.desiredRootValue === null) {
+    if (!tokens || this.desiredRootValue === null || this.lifted) {
       return;
     }
     const root = this.doc.documentElement;
-    if (root.getAttribute(ROOT_ATTRIBUTE) !== this.desiredRootValue) {
+    const lost = root.getAttribute(ROOT_ATTRIBUTE) !== this.desiredRootValue;
+    if ((lost || !this.style?.isConnected) && this.mustWaitToHeal()) {
+      return;
+    }
+    if (lost) {
       root.setAttribute(ROOT_ATTRIBUTE, this.desiredRootValue);
     }
     this.attachSheets();
@@ -1232,6 +1294,8 @@ export class ThemeEngine {
   private teardownPageRendering(): void {
     this.doc.removeEventListener("load", this.onResourceLoad, true);
     this.watchPointerState(false);
+    this.watchCopy(false);
+    this.clearHealTimer();
     if (this.stateScanTimer !== null) {
       this.win.clearTimeout(this.stateScanTimer);
       this.stateScanTimer = null;
@@ -1271,6 +1335,8 @@ export class ThemeEngine {
   abandon(): void {
     this.doc.removeEventListener("load", this.onResourceLoad, true);
     this.watchPointerState(false);
+    this.watchCopy(false);
+    this.clearHealTimer();
     if (this.stateScanTimer !== null) {
       this.win.clearTimeout(this.stateScanTimer);
       this.stateScanTimer = null;
@@ -1565,6 +1631,45 @@ export class ThemeEngine {
       }
     }
   }
+
+  private watchCopy(on: boolean): void {
+    for (const type of ["copy", "cut", "dragstart"]) {
+      this.doc.removeEventListener(type, this.onCopy, true);
+      if (on) {
+        this.doc.addEventListener(type, this.onCopy, true);
+      }
+    }
+  }
+
+  /**
+   * Copied or dragged text carries its computed colours with it, so pasted
+   * text would arrive light on dark. Nero's colours are lifted while the
+   * browser reads the selection, which it does before the next task.
+   */
+  private readonly onCopy = (event: Event): void => {
+    const selection = this.doc.getSelection?.();
+    if (
+      this.lifted ||
+      this.desiredRootValue !== SEMANTIC_VALUE ||
+      (event.type !== "dragstart" && (!selection || selection.isCollapsed))
+    ) {
+      return;
+    }
+    this.lifted = true;
+    const root = this.doc.documentElement;
+    root.removeAttribute(ROOT_ATTRIBUTE);
+    this.setShadowSheetsDisabled(true);
+    this.settleColours();
+    this.win.setTimeout(() => {
+      this.lifted = false;
+      if (this.desiredRootValue !== SEMANTIC_VALUE) {
+        return;
+      }
+      root.setAttribute(ROOT_ATTRIBUTE, SEMANTIC_VALUE);
+      this.setShadowSheetsDisabled(false);
+      this.settleColours();
+    }, 0);
+  };
 
   private watchPointerState(on: boolean): void {
     for (const type of ["pointerover", "pointerout", "focusin", "pointerdown"]) {

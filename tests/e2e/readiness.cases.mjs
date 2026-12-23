@@ -158,8 +158,9 @@ test("[G-3] a dark page is still recognised by its theme colour", async () => {
 });
 
 // An app that fills a dark <body> with light content after it has loaded.
-inlinePages["/late-content"] = `<!doctype html><meta charset="utf-8"><title>App</title><style>
-html{color-scheme:light}body{margin:0;background:#264323;color:#000}
+inlinePages["/late-content"] = `<!doctype html><meta charset="utf-8">
+<meta name="theme-color" content="#264323"><title>App</title><style>
+body{margin:0;background:#264323;color:#000}
 main{background:#f9f7ec;min-height:100vh;padding:20px}</style><body><script>
 addEventListener("load", () => setTimeout(() => {
   document.body.innerHTML = '<main id="main">Light content</main>';
@@ -200,4 +201,66 @@ test("[G-6] an inline !important colour that stops reading is painted over", asy
   assert.ok(ratioOf(await fill("#link"), await behind()) >= 4.5, "link reads");
   // On a background that stayed white it already reads, so it is left alone.
   assert.equal(await fill("#kept"), "rgb(34, 34, 34)");
+});
+
+inlinePages["/copy"] = page("", `<p id="text">Copied words keep the page's colours</p>`);
+
+test("[G-4] copied text carries the page's colours, not Nero's", async () => {
+  await env.context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const target = await newPage("/copy");
+  await settle(target);
+  const themed = await colorOf(target, "body", "backgroundColor");
+  await target.locator("#text").selectText();
+  await target.keyboard.press("ControlOrMeta+c");
+  const html = await target.evaluate(async () => {
+    const [item] = await navigator.clipboard.read();
+    return (await item.getType("text/html")).text();
+  });
+  assert.match(html, /color: rgb\(34, 34, 34\)/);
+  // And the page is themed again straight away.
+  await poll(
+    () => colorOf(target, "body", "backgroundColor"),
+    (now) => now === themed,
+    { message: "theme to return" },
+  );
+});
+
+inlinePages["/bs-theme"] = `<!doctype html><meta charset="utf-8"><title>Switch</title><style>
+body{margin:0;background:#fff;color:#111}
+[data-bs-theme=dark] body{background:#161616;color:#eee}</style><body><p>Switches its own theme</p>`;
+
+test("[G-5] a page switching its own theme with data-bs-theme is noticed", async () => {
+  const target = await newPage("/bs-theme");
+  await settle(target);
+  await target.evaluate(() => document.documentElement.setAttribute("data-bs-theme", "dark"));
+  await poll(
+    () => colorOf(target, "body", "backgroundColor"),
+    (now) => now === "rgb(22, 22, 22)",
+    { message: "Nero to stand aside for the page's dark theme" },
+  );
+});
+
+inlinePages["/fight"] = page(
+  "",
+  `<p>Removes whatever marks its root</p><script>
+   window.removals = 0;
+   new MutationObserver(() => {
+     if (document.documentElement.hasAttribute("data-nero")) {
+       window.removals += 1;
+       document.documentElement.removeAttribute("data-nero");
+     }
+   }).observe(document.documentElement, { attributes: true });
+   </script>`,
+);
+
+test("[G-7] a page that keeps removing the root mark cannot freeze the tab", async () => {
+  const target = await newPage("/fight", { waitUntil: "commit" });
+  const answered = await Promise.race([
+    new Promise((done) => setTimeout(done, 2000)).then(() =>
+      target.evaluate(() => window.removals),
+    ),
+    new Promise((done) => setTimeout(done, 8000, "frozen")),
+  ]);
+  assert.notEqual(answered, "frozen");
+  assert.ok(answered < 100, `the page and Nero traded turns ${answered} times`);
 });
