@@ -13,6 +13,8 @@ import { mapBorderColor, mapSurfaceColor, mapTextColor, parseColorOrNull } from 
 export type PaletteRole =
   | "s"
   | "t"
+  // Text painted over an inline `!important` colour.
+  | "tf"
   | "ba"
   | "bt"
   | "br"
@@ -64,6 +66,7 @@ export const MAX_PALETTE_ENTRIES = 1500;
 const PROPERTY: Record<PaletteRole, string> = {
   s: "background-color",
   t: "color",
+  tf: "-webkit-text-fill-color",
   ba: "border-color",
   bt: "border-top-color",
   br: "border-right-color",
@@ -83,7 +86,7 @@ const PROPERTY: Record<PaletteRole, string> = {
   rm: "background-color",
 };
 
-const TEXT_ROLES = new Set<PaletteRole>(["t", "f", "k", "m", "qt", "qm", "rt", "rm"]);
+const TEXT_ROLES = new Set<PaletteRole>(["t", "tf", "f", "k", "m", "qt", "qm", "rt", "rm"]);
 
 const PSEUDO: Partial<Record<PaletteRole, string>> = {
   qs: "::before",

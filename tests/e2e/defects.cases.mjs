@@ -1,4 +1,4 @@
-// Regression cases for the defects in findings.md (E-01 … E-15).
+// Regression cases for the review defects E-01 … E-15.
 //
 // KNOWN lists defects that are confirmed but not fixed yet. Their cases still
 // run and must fail; one that starts passing fails the suite until its entry

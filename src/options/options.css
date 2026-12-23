@@ -6,7 +6,7 @@ body {
 }
 
 .options-shell {
-  width: min(100% - 48px, 1050px);
+  width: min(100% - 48px, 760px);
   margin: 0 auto;
   padding: 46px 0 64px;
 }
@@ -109,11 +109,13 @@ body {
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 18px;
-  max-width: 760px;
 }
 
+/* minmax(0, …) lets cards shrink below their widest row instead of
+   stretching the page sideways. */
 .settings-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 
@@ -235,6 +237,7 @@ body {
 
 .site-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   min-height: 59px;
@@ -248,7 +251,7 @@ body {
 
 .site-row-copy {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 180px;
 }
 
 .site-row-host {
@@ -395,12 +398,8 @@ body {
 
 @media (max-width: 800px) {
   .options-shell {
-    width: min(100% - 28px, 680px);
+    width: min(100% - 28px, 760px);
     padding-top: 26px;
-  }
-
-  .settings-grid {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -428,9 +427,42 @@ body {
 
 .site-row-actions {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  justify-content: flex-end;
+  margin-left: auto;
+  gap: 5px 10px;
+}
+
+/* On a phone the controls go under the hostname, and wrap if they must. */
+@media (max-width: 640px) {
+  .site-row {
+    align-items: stretch;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .site-row-copy {
+    flex: 0 0 auto;
+  }
+
+  .site-row-host {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .site-row-actions {
+    justify-content: space-between;
+    margin-left: 0;
+    gap: 8px;
+  }
+
+  .site-row-sub {
+    flex: 1 0 100%;
+    white-space: normal;
+  }
 }
 
 .site-row-policy {
@@ -493,4 +525,41 @@ button.status-chip {
   background: var(--ui-panel-raised);
   box-shadow: var(--ui-shadow);
   font-size: 13px;
+}
+
+.settings-footer {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 560px) {
+  .undo-bar {
+    right: 14px;
+    bottom: 14px;
+    left: 14px;
+    justify-content: space-between;
+  }
+}
+
+@media (pointer: coarse) {
+  .select,
+  .text-input,
+  .select--compact,
+  .site-row-policy,
+  .site-row-sub,
+  button.status-chip {
+    min-height: 44px;
+  }
+
+  .footer-links a {
+    display: inline-flex;
+    min-height: 44px;
+    min-width: 44px;
+    align-items: center;
+  }
+
+  .select {
+    background-position:
+      calc(100% - 15px) center,
+      calc(100% - 11px) center;
+  }
 }

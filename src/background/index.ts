@@ -1,12 +1,7 @@
 import { hostnamePreferenceKey, setMasterEnabled, toggleSiteEnabled } from "../shared/config";
 import { hostnameFromUrl, type PageState } from "../shared/extension-api";
 import { t } from "../shared/i18n";
-import {
-  needsOnboarding,
-  readPreferences,
-  type StorageAreaLike,
-  savePreferences,
-} from "../shared/preferences";
+import { needsOnboarding, type StorageAreaLike, updatePreferences } from "../shared/preferences";
 
 interface BackgroundApi {
   runtime: {
@@ -127,16 +122,12 @@ async function runCommand(command: string): Promise<void> {
   if (!api) {
     return;
   }
-  // A failed read must not fall back to defaults here: saving the toggled
-  // defaults would wipe every stored site rule.
-  let preferences: Awaited<ReturnType<typeof readPreferences>>;
-  try {
-    preferences = await readPreferences(api.storage.local);
-  } catch {
-    return;
-  }
+  // updatePreferences gives up if the read fails: saving the toggled defaults
+  // would wipe every stored site rule.
   if (command === "toggle-everywhere") {
-    await savePreferences(api.storage.local, setMasterEnabled(preferences, !preferences.enabled));
+    await updatePreferences(api.storage.local, (current) =>
+      setMasterEnabled(current, !current.enabled),
+    ).catch(() => undefined);
     return;
   }
   if (command === "toggle-site") {
@@ -149,7 +140,9 @@ async function runCommand(command: string): Promise<void> {
     // system appearance, so ask the page; if it cannot answer, judge
     // "Automatic" as if the system were dark.
     const environment = { systemDark: await tabSystemDark(tab?.id) };
-    await savePreferences(api.storage.local, toggleSiteEnabled(preferences, host, environment));
+    await updatePreferences(api.storage.local, (current) =>
+      toggleSiteEnabled(current, host, environment),
+    ).catch(() => undefined);
   }
 }
 

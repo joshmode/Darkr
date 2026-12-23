@@ -4,7 +4,6 @@ import {
   matchSiteRule,
   matchSiteRuleHost,
   hostnamePreferenceKey,
-  normalizePreferences,
   normalizeThemeConfig,
   resolveAppearance,
   setDefaultAppearance,
@@ -21,12 +20,13 @@ import {
   hostnameFromUrl,
 } from "../shared/extension-api";
 import {
+  type PreferenceChange,
   preferencesFromStorageChange,
   readPreferences,
-  type StorageAreaLike,
-  savePreferences as writePreferences,
+  updatePreferences,
 } from "../shared/preferences";
 import { localizeDocument, t } from "../shared/i18n";
+import { showPlatformText } from "../shared/platform";
 import { contrastDescription, darknessDescription, warmthDescription } from "../shared/theme";
 import type { AppearanceMode, NeroPreferences, ThemeConfig } from "../shared/types";
 
@@ -47,6 +47,7 @@ function required<T extends Element>(id: string): T {
 }
 
 localizeDocument();
+showPlatformText();
 
 const view = {
   siteToggle: required<HTMLButtonElement>("site-toggle"),
@@ -99,21 +100,28 @@ const app = {
   storageTimer: null as number | null,
   pageStatus: null as ContentStatus | null,
   tabReachable: false,
+  /** The browser withholds the tab's address until the user allows the site. */
+  urlHidden: false,
   loading: true,
   lastError: "",
   /** Our own recent writes (serialised), so their echoes from storage are ignored. */
   written: [] as string[],
 };
 
-/** Persists preferences; a failed write is reported instead of thrown. */
-async function savePreferences(
-  storage: StorageAreaLike,
-  preferences: NeroPreferences,
-): Promise<void> {
-  app.written.push(JSON.stringify(normalizePreferences(preferences)));
-  app.written.splice(0, Math.max(0, app.written.length - 8));
+/**
+ * Shows a change at once, then applies it to whatever is stored by then. A
+ * failed write is reported instead of thrown.
+ */
+async function applyChange(change: PreferenceChange): Promise<void> {
+  if (!browser || !app.preferences) {
+    return;
+  }
+  app.preferences = change(app.preferences);
   try {
-    await writePreferences(storage, preferences);
+    app.preferences = await updatePreferences(browser.storage.local, change, (next) => {
+      app.written.push(JSON.stringify(next));
+      app.written.splice(0, Math.max(0, app.written.length - 8));
+    });
     if (app.lastError === SAVE_ERROR) {
       app.lastError = "";
     }
@@ -220,22 +228,33 @@ function renderStatus(): void {
   const hostKnown = Boolean(app.hostname);
   const canChangePage = Boolean(app.tabId) && hostKnown && app.tabReachable;
 
+  const needsAccess = !hostKnown && app.urlHidden;
   view.hostname.textContent = app.hostname || t("popupUnavailable", "Unavailable on this page");
   const nativeDarkSkipped = Boolean(app.pageStatus?.nativeDark) && !resolved.overrideNativeDark;
-  view.hostStatus.textContent = !hostKnown
-    ? t("popupOnlyStandard", "Only available on standard webpages")
-    : app.lastError
-      ? app.lastError
-      : resolved.policy === "block"
-        ? t("popupOffSite", "Off for this site")
-        : !resolved.enabled
-          ? t("popupPausedEverywhere", "Paused everywhere")
-          : nativeDarkSkipped
-            ? t("popupSiteAlreadyDark", "Site already has a dark appearance")
-            : t("popupOn", "On");
+  view.hostStatus.textContent = needsAccess
+    ? t("popupNeedsAccess", "Nero may need permission for this website")
+    : !hostKnown
+      ? t("popupOnlyStandard", "Only available on standard webpages")
+      : app.lastError
+        ? app.lastError
+        : !canChangePage && !app.loading
+          ? t("popupNotReached", "Not active on this page")
+          : resolved.policy === "block"
+            ? t("popupOffSite", "Off for this site")
+            : !resolved.enabled
+              ? t("popupPausedEverywhere", "Paused everywhere")
+              : nativeDarkSkipped
+                ? t("popupSiteAlreadyDark", "Site already has a dark appearance")
+                : app.pageStatus?.refused
+                  ? t("popupBlockedBySite", "This page blocks Nero's styling")
+                  : !preferences.enabled
+                    ? t("popupOnWhilePaused", "Always on here, even while paused")
+                    : t("popupOn", "On");
 
-  view.siteToggle.setAttribute("aria-checked", String(resolved.enabled));
-  view.siteToggle.classList.toggle("is-on", resolved.enabled);
+  // A page Nero cannot reach is not being themed, whatever the settings say.
+  const showOn = resolved.enabled && (canChangePage || app.loading);
+  view.siteToggle.setAttribute("aria-checked", String(showOn));
+  view.siteToggle.classList.toggle("is-on", showOn);
   view.siteToggle.disabled = !canChangePage;
 
   view.pause.textContent = preferences.enabled
@@ -252,7 +271,7 @@ function renderStatus(): void {
 
   // Collapse the appearance controls when they would do nothing.
   view.appearance.hidden = !canChangePage || !resolved.enabled;
-  view.permissionNotice.hidden = canChangePage || app.loading || !hostKnown;
+  view.permissionNotice.hidden = canChangePage || app.loading || (!hostKnown && !needsAccess);
 
   const scope = effectiveScope();
   const customised = hasSiteOverride();
@@ -352,12 +371,15 @@ async function persistPreview(): Promise<void> {
   // Stay on this scope: a site edited back to the defaults loses its rule, and
   // the next change must not spill over to every site.
   app.scope = effectiveScope();
-  if (app.scope === "all") {
-    app.preferences = setDefaultAppearance(app.preferences, saving);
-  } else if (app.hostname) {
-    app.preferences = setSiteAppearance(app.preferences, customisingHost() ?? app.hostname, saving);
-  }
-  await savePreferences(browser.storage.local, app.preferences);
+  const scope = app.scope;
+  const host = customisingHost() ?? app.hostname;
+  await applyChange((current) =>
+    scope === "all"
+      ? setDefaultAppearance(current, saving)
+      : host
+        ? setSiteAppearance(current, host, saving)
+        : current,
+  );
   // Keep a newer preview made while the write was in flight; its own debounce
   // timer will persist it. Clearing it here would silently drop that change.
   if (app.preview === saving) {
@@ -459,14 +481,14 @@ view.siteToggle.addEventListener("click", async () => {
   if (!browser || !app.preferences || !app.hostname || !app.tabReachable) {
     return;
   }
-  const next = toggleSiteEnabled(app.preferences, app.hostname, {
-    systemDark: window.matchMedia("(prefers-color-scheme: dark)").matches,
-  });
-  app.preferences = next;
+  const hostname = app.hostname;
+  const environment = { systemDark: window.matchMedia("(prefers-color-scheme: dark)").matches };
+  const toggle: PreferenceChange = (current) => toggleSiteEnabled(current, hostname, environment);
+  const next = toggle(app.preferences);
   app.preview = null;
   const resolved = resolveCurrent(next);
   await sendPreview(resolved.enabled ? resolved.config : { ...next.defaults, mode: "original" });
-  await savePreferences(browser.storage.local, next);
+  await applyChange(toggle);
   render();
 });
 
@@ -474,9 +496,9 @@ view.framesToggle.addEventListener("click", async () => {
   if (!browser || !app.preferences || !app.hostname || !app.tabReachable) {
     return;
   }
-  const skip = matchSiteRule(app.preferences, app.hostname)?.skipFrames !== true;
-  app.preferences = setSiteSkipFrames(app.preferences, app.hostname, skip);
-  await savePreferences(browser.storage.local, app.preferences);
+  const hostname = app.hostname;
+  const skip = matchSiteRule(app.preferences, hostname)?.skipFrames !== true;
+  await applyChange((current) => setSiteSkipFrames(current, hostname, skip));
   render();
 });
 
@@ -484,8 +506,8 @@ view.pause.addEventListener("click", async () => {
   if (!browser || !app.preferences) {
     return;
   }
-  app.preferences = setMasterEnabled(app.preferences, !app.preferences.enabled);
-  await savePreferences(browser.storage.local, app.preferences);
+  const enabled = !app.preferences.enabled;
+  await applyChange((current) => setMasterEnabled(current, enabled));
   render();
 });
 
@@ -493,11 +515,11 @@ view.reset.addEventListener("click", async () => {
   if (!browser || !app.preferences) {
     return;
   }
-  app.preferences = clearSiteAppearance(app.preferences, customisingHost() ?? app.hostname);
+  const host = customisingHost() ?? app.hostname;
   app.preview = null;
   app.scope = "all";
   await sendPreview(app.preferences.defaults);
-  await savePreferences(browser.storage.local, app.preferences);
+  await applyChange((current) => clearSiteAppearance(current, host));
   render();
 });
 
@@ -505,9 +527,9 @@ view.nativeDarkToggle.addEventListener("click", async () => {
   if (!browser || !app.preferences || !app.hostname || !app.tabReachable) {
     return;
   }
+  const hostname = app.hostname;
   const next = !resolveCurrent(app.preferences).overrideNativeDark;
-  app.preferences = setSiteNativeDarkOverride(app.preferences, app.hostname, next);
-  await savePreferences(browser.storage.local, app.preferences);
+  await applyChange((current) => setSiteNativeDarkOverride(current, hostname, next));
   render();
 });
 
@@ -573,6 +595,7 @@ async function initialize(): Promise<void> {
   app.preferences = preferences;
   app.hostname = hostnamePreferenceKey(hostnameFromUrl(tab?.url));
   app.tabId = tab?.id;
+  app.urlHidden = Boolean(tab) && !tab?.url;
 
   if (app.tabId) {
     try {

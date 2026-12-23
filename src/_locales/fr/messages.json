@@ -627,6 +627,38 @@
     "message": "Le site a déjà une apparence sombre",
     "description": "Message shown by the extension UI."
   },
+  "popupBlockedBySite": {
+    "message": "Cette page bloque les styles de Nero",
+    "description": "Message shown by the extension UI."
+  },
+  "popupNeedsAccess": {
+    "message": "Nero a peut-être besoin d'une autorisation pour ce site",
+    "description": "Message shown by the extension UI."
+  },
+  "popupNotReached": {
+    "message": "Pas actif sur cette page",
+    "description": "Message shown by the extension UI."
+  },
+  "optSkipFrames": {
+    "message": "Ne pas toucher aux documents intégrés",
+    "description": "Message shown by the extension UI."
+  },
+  "popupOnWhilePaused": {
+    "message": "Toujours activé ici, même en pause",
+    "description": "Message shown by the extension UI."
+  },
+  "popupAllowChrome": {
+    "message": "Pour l'autoriser, faites un clic droit sur l'icône de Nero, choisissez « Peut lire et modifier les données du site », puis « Sur tous les sites ».",
+    "description": "Message shown by the extension UI."
+  },
+  "popupAllowSafariMac": {
+    "message": "Pour l'autoriser, cliquez sur l'icône de Nero dans la barre d'outils de Safari et choisissez « Toujours autoriser sur tous les sites web ».",
+    "description": "Message shown by the extension UI."
+  },
+  "popupAllowSafariIos": {
+    "message": "Pour l'autoriser, ouvrez Réglages, cherchez Safari (dans Apps), puis Extensions et Nero Reader, et réglez Tous les sites web sur Autoriser.",
+    "description": "Message shown by the extension UI."
+  },
   "popupOn": {
     "message": "Activé",
     "description": "Message shown by the extension UI."
@@ -897,6 +929,14 @@
     "message": "<b>Épinglez l'icône.</b> Ouvrez le menu en forme de pièce de puzzle de la barre d'outils et épinglez Nero pour avoir l'interrupteur à portée de clic.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
   },
+  "welcomeStepAllowMac": {
+    "message": "<b>Autorisez tous les sites.</b> Cliquez sur l'icône de Nero dans la barre d'outils de Safari et choisissez « Toujours autoriser sur tous les sites web ». D'ici là, Nero ne fonctionne que sur les sites autorisés un par un.",
+    "description": "Message shown by the extension UI."
+  },
+  "welcomeStepAllowIos": {
+    "message": "<b>Autorisez tous les sites.</b> Ouvrez l'app Réglages, cherchez Safari (dans Apps), puis Extensions et Nero Reader. Activez-le et réglez Tous les sites web sur Autoriser.",
+    "description": "Message shown by the extension UI."
+  },
   "welcomeStepOpenTabs": {
     "message": "<b>Onglets déjà ouverts.</b> Nero se charge dans les onglets ouverts lors de l'installation. Si l'un d'eux reste inchangé, rechargez-le.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
@@ -905,9 +945,17 @@
     "message": "<b>Utilisez l'interrupteur.</b> La fenêtre active ou désactive Nero pour le site où vous vous trouvez et change l'apparence de ce site ou de tous les sites.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
   },
+  "welcomeStepSwitchIos": {
+    "message": "<b>Utilisez l'interrupteur.</b> Dans Safari, touchez le bouton du menu de page à côté de l'adresse (sur iPad, le bouton des extensions) et choisissez Nero Reader. Vous pouvez y activer ou désactiver Nero sur le site actuel, ou modifier son apparence.",
+    "description": "Message shown by the extension UI."
+  },
   "welcomeStepShortcuts": {
     "message": "<b>Raccourcis.</b> <k>Alt</k>+<k>Shift</k>+<k>D</k> active ou désactive le site actuel, <k>Alt</k>+<k>Shift</k>+<k>P</k> met en pause partout. Vous pouvez les modifier dans la page des raccourcis d'extensions de votre navigateur.",
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
+  },
+  "welcomeStepShortcutsMac": {
+    "message": "<b>Raccourcis.</b> <k>Alt</k>+<k>Shift</k>+<k>D</k> active ou désactive le site actuel, <k>Alt</k>+<k>Shift</k>+<k>P</k> met en pause partout.",
+    "description": "Message shown by the extension UI."
   },
   "optionsDomainsMatched": {
     "message": "Les domaines correspondent exactement. Un réglage pour <b>example.com</b> ne s'applique pas automatiquement à <b>docs.example.com</b> sauf si vous cochez <b>Inclure les sous-domaines</b> sur cette règle. L'alias <b>www.</b> est traité comme le même site lorsqu'il reste un nom d'hôte valide.",
@@ -944,5 +992,14 @@
   "popupDocumentViewersAndPlayers": {
     "message": "Les visionneuses de documents et lecteurs intégrés à ce site gardent leurs couleurs.",
     "description": "Hint under the embedded-documents switch."
+  },
+  "optRemovedRule": {
+    "message": "Règle pour $HOST$ supprimée.",
+    "description": "Shown with an Undo button after one site rule is removed.",
+    "placeholders": {
+      "host": {
+        "content": "$1"
+      }
+    }
   }
 }

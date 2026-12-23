@@ -13,6 +13,7 @@ import {
 } from "../shared/extension-api";
 import { preferencesFromStorageChange, readPreferences } from "../shared/preferences";
 import type { NeroPreferences, ThemeConfig } from "../shared/types";
+import { NeroSheet } from "./sheet";
 import { removeLeftovers, TAKEOVER_EVENT } from "./takeover";
 import { ThemeEngine } from "./theme-engine";
 
@@ -71,7 +72,7 @@ if (!window.__NERO_INSTANCE__?.alive()) {
   // leave a page blank.
   const PREPAINT_ID = "nero-prepaint";
   const PREPAINT_TIMEOUT_MS = 250;
-  let prepaintStyle: HTMLStyleElement | null = null;
+  let prepaintStyle: NeroSheet | null = null;
   let prepaintTimer: number | null = null;
   const holdPainting = (): void => {
     // Subframes (ads, embeds, viewers) are not held: only the top document
@@ -87,10 +88,12 @@ if (!window.__NERO_INSTANCE__?.alive()) {
     ) {
       return;
     }
-    prepaintStyle = document.createElement("style");
-    prepaintStyle.id = PREPAINT_ID;
-    prepaintStyle.textContent = "html { visibility: hidden !important; }";
-    document.documentElement.append(prepaintStyle);
+    prepaintStyle = new NeroSheet(
+      document,
+      document.documentElement,
+      "html { visibility: hidden !important; }",
+      { id: PREPAINT_ID },
+    );
     prepaintTimer = window.setTimeout(releasePainting, PREPAINT_TIMEOUT_MS);
   };
   function releasePainting(): void {
@@ -227,8 +230,19 @@ if (!window.__NERO_INSTANCE__?.alive()) {
 
   forcedColorsQuery?.addEventListener("change", resyncState);
 
-  // "Automatic" sites can follow the operating system's appearance.
-  systemDarkQuery?.addEventListener("change", resyncState);
+  // "Automatic" sites can follow the operating system's appearance, and pages
+  // with their own light and dark styles repaint when it changes.
+  systemDarkQuery?.addEventListener("change", () => {
+    resyncState();
+    engine.recheckAppearance();
+  });
+
+  /** Resolves once the browser has drawn; hidden tabs draw nothing, so time out. */
+  const nextFrame = (): Promise<void> =>
+    new Promise((resolve) => {
+      window.requestAnimationFrame(() => window.setTimeout(resolve, 0));
+      window.setTimeout(resolve, 200);
+    });
 
   let hasRefreshedAfterLoad = false;
   const refreshForSettledDocument = async (): Promise<void> => {
@@ -238,6 +252,9 @@ if (!window.__NERO_INSTANCE__?.alive()) {
     }
     hasRefreshedAfterLoad = true;
     await applyResolvedPreferences();
+    // Let the page lay itself out first, so the refresh does not pay for that
+    // in the same long task.
+    await nextFrame();
     engine.refresh();
   };
 
@@ -251,6 +268,19 @@ if (!window.__NERO_INSTANCE__?.alive()) {
     );
   } else {
     void refreshForSettledDocument();
+  }
+
+  // An app that draws itself after loading (crates.io) looked dark while it was
+  // still empty, so look again once it has had time to fill in.
+  const confirmDarkPage = (): void => {
+    for (const delay of [0, 1500, 5000]) {
+      window.setTimeout(() => engine.confirmNativeDark(), delay);
+    }
+  };
+  if (document.readyState === "complete") {
+    confirmDarkPage();
+  } else {
+    window.addEventListener("load", confirmDarkPage, { once: true });
   }
 
   browser?.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -284,6 +314,7 @@ if (!window.__NERO_INSTANCE__?.alive()) {
         semanticActive: engine.status.semanticActive,
         nativeDark: engine.status.nativeDark,
         active: engine.status.active,
+        refused: engine.status.refused,
         systemDark: isSystemDark(),
       };
       sendResponse(status);

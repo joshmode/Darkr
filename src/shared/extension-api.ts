@@ -24,6 +24,8 @@ export interface ContentStatus {
   active: boolean;
   semanticActive: boolean;
   nativeDark: boolean;
+  /** The page's security policy left Nero no way to add its styles. */
+  refused?: boolean;
   /** Whether the page's system appearance is dark (absent from older scripts). */
   systemDark?: boolean;
 }
