@@ -264,3 +264,49 @@ test("[G-7] a page that keeps removing the root mark cannot freeze the tab", asy
   assert.notEqual(answered, "frozen");
   assert.ok(answered < 100, `the page and Nero traded turns ${answered} times`);
 });
+
+test("[U-6/7/8] settings keep focus, show embedded-document rules and undo one removal", async () => {
+  await setPreferences(
+    {},
+    {
+      "example.com": { policy: "allow", skipFrames: true },
+      "example.org": { policy: "block" },
+    },
+  );
+  const target = await newPage();
+  await target.goto(`chrome-extension://${env.extensionId}/options.html`);
+  const row = target.locator('.site-row[data-host="example.com"]');
+  await row.locator('[data-control="subdomains"]').focus();
+  await target.keyboard.press("Space");
+  await poll(
+    () => target.evaluate(() => document.activeElement?.dataset.control),
+    (control) => control === "subdomains",
+    { message: "focus to stay on the checkbox" },
+  );
+  const frames = row.locator('[data-control="frames"]');
+  assert.equal(await frames.isChecked(), true);
+  await frames.uncheck();
+  await poll(
+    () => row.locator('[data-control="frames"]').count(),
+    (count) => count === 0,
+    { message: "the embedded-documents rule to be cleared" },
+  );
+  await row.locator('[data-control="remove"]').click();
+  await poll(
+    () => target.locator(".site-row").count(),
+    (count) => count === 1,
+    {
+      message: "rule removed",
+    },
+  );
+  // A change made elsewhere in the meantime survives the undo.
+  await setPreferences({}, { "example.net": { policy: "allow" } });
+  await target.locator("#undo-button").click();
+  await poll(
+    () => target.locator(".site-row").count(),
+    (count) => count === 3,
+    {
+      message: "removed rule restored next to the new one",
+    },
+  );
+});

@@ -36,6 +36,29 @@ export async function savePreferences(
   });
 }
 
+export type PreferenceChange = (current: NeroPreferences) => NeroPreferences;
+
+/**
+ * Applies a change to what is stored now, one writer at a time, so the popup,
+ * the settings page and the keyboard shortcuts cannot save an older copy over
+ * each other's work. `onWrite` sees the value just before it is stored.
+ */
+export function updatePreferences(
+  storage: StorageAreaLike,
+  change: PreferenceChange,
+  onWrite?: (next: NeroPreferences) => void,
+): Promise<NeroPreferences> {
+  const run = async (): Promise<NeroPreferences> => {
+    const next = normalizePreferences(change(await readPreferences(storage)));
+    onWrite?.(next);
+    await storage.set({ [PREFERENCES_STORAGE_KEY]: next });
+    return next;
+  };
+  // Every extension page and the background share one lock manager.
+  const locks = globalThis.navigator?.locks;
+  return locks ? locks.request("nero-preferences", run) : run();
+}
+
 export function preferencesFromStorageChange(
   changes: Record<string, { newValue?: unknown }>,
 ): NeroPreferences | null {
