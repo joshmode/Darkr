@@ -230,8 +230,12 @@ if (!window.__NERO_INSTANCE__?.alive()) {
 
   forcedColorsQuery?.addEventListener("change", resyncState);
 
-  // "Automatic" sites can follow the operating system's appearance.
-  systemDarkQuery?.addEventListener("change", resyncState);
+  // "Automatic" sites can follow the operating system's appearance, and pages
+  // with their own light and dark styles repaint when it changes.
+  systemDarkQuery?.addEventListener("change", () => {
+    resyncState();
+    engine.recheckAppearance();
+  });
 
   let hasRefreshedAfterLoad = false;
   const refreshForSettledDocument = async (): Promise<void> => {
@@ -254,6 +258,19 @@ if (!window.__NERO_INSTANCE__?.alive()) {
     );
   } else {
     void refreshForSettledDocument();
+  }
+
+  // An app that draws itself after loading (crates.io) looked dark while it was
+  // still empty, so look again once it has had time to fill in.
+  const confirmDarkPage = (): void => {
+    for (const delay of [0, 1500, 5000]) {
+      window.setTimeout(() => engine.confirmNativeDark(), delay);
+    }
+  };
+  if (document.readyState === "complete") {
+    confirmDarkPage();
+  } else {
+    window.addEventListener("load", confirmDarkPage, { once: true });
   }
 
   browser?.runtime.onMessage.addListener((message, _sender, sendResponse) => {

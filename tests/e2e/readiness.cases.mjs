@@ -1,0 +1,179 @@
+// Cases for the launch readiness review (December 2026).
+import {
+  assert,
+  colorOf,
+  env,
+  inlinePages,
+  newPage,
+  poll,
+  ratioOf,
+  setPreferences,
+  settle,
+  test,
+} from "./harness.mjs";
+
+const page = (css, body) =>
+  `<!doctype html><meta charset="utf-8"><title>Fixture</title><style>
+body{background:#fff;color:#222;font:16px system-ui;margin:0}${css}</style><body>${body}`;
+
+const sepia = {
+  defaults: {
+    mode: "sepia",
+    darkBackground: 12,
+    darkContrast: 62,
+    sepiaIntensity: 58,
+    grayscaleIntensity: 100,
+    warmth: 35,
+  },
+};
+
+const hoverContrast = async (target, selector, surface) => {
+  await target.hover(selector);
+  await new Promise((done) => setTimeout(done, 400));
+  return ratioOf(
+    await colorOf(target, selector),
+    await colorOf(target, surface, "backgroundColor"),
+  );
+};
+
+// A general `a:hover` that the page's own menu rule outranks on equal terms.
+inlinePages["/hover-menu"] = page(
+  `a{color:#006dad} a:hover{color:#004d7a}
+   .menu{background:#3775a9;padding:12px} .menu a{color:#fff}
+   .button{display:inline-block;padding:8px;background:#eee;color:#006dad;transition:color .2s}
+   .dark-button{background:#22435c;color:#fff}`,
+  `<div class="menu" id="menu"><a href="#" id="item">Help for this project</a></div>
+   <p id="prose">Some <a href="#" id="plain">ordinary link</a>.</p>`,
+);
+
+for (const mode of ["sepia", "warm"]) {
+  test(`[G-1] hover text stays readable in ${mode} when a general hover rule would win`, async () => {
+    await setPreferences({ defaults: { ...sepia.defaults, mode } });
+    const target = await newPage("/hover-menu");
+    await settle(target);
+    const ratio = await hoverContrast(target, "#item", "#menu");
+    assert.ok(ratio >= 4.5, `menu link contrast on hover was ${ratio.toFixed(2)}`);
+    // An ordinary link still takes its hover colour.
+    const before = await colorOf(target, "#plain");
+    await target.hover("#plain");
+    await poll(
+      () => colorOf(target, "#plain"),
+      (now) => now !== before,
+      { message: "plain link to change on hover" },
+    );
+  });
+}
+
+// Nested rules and shadow roots.
+inlinePages["/hover-nested"] = page(
+  `.card{padding:12px;background:#f4f4f4; & a{color:#006dad; &:hover{color:#b00020}}}`,
+  `<div class="card"><a href="#" id="nested">Nested link</a></div>
+   <div id="host"></div>
+   <script>
+     const root = document.getElementById("host").attachShadow({ mode: "open" });
+     root.innerHTML = "<style>button{background:#fff;color:#222;border:0} button:hover{background:#ffe08a}</style><button id='b'>Shadow button</button>";
+   </script>`,
+);
+
+test("[G-8] nested hover rules and hover rules inside shadow roots are mapped", async () => {
+  await setPreferences({ defaults: { ...sepia.defaults, mode: "dark" } });
+  const target = await newPage("/hover-nested");
+  await settle(target);
+  const resting = await colorOf(target, "#nested");
+  await target.hover("#nested");
+  await poll(
+    () => colorOf(target, "#nested"),
+    (now) => now !== resting && now !== "rgb(176, 0, 32)",
+    { message: "nested link to take a mapped hover colour" },
+  );
+  const background = () =>
+    target.evaluate(
+      () =>
+        getComputedStyle(document.getElementById("host").shadowRoot.getElementById("b"))
+          .backgroundColor,
+    );
+  await new Promise((done) => setTimeout(done, 700));
+  const shadowResting = await background();
+  await target.hover("#b");
+  await poll(background, (now) => now !== shadowResting && now !== "rgb(255, 224, 138)", {
+    message: "shadow button to take a mapped hover background",
+  });
+});
+
+// A page with its own dark styles for the system's dark appearance.
+inlinePages["/own-dark"] = page(
+  `@media (prefers-color-scheme: dark){body{background:#111;color:#eee}}
+   .card{background:#f4f4f4;color:#222;padding:8px}
+   @media (prefers-color-scheme: dark){.card{background:#1c1c1c;color:#ddd}}`,
+  `<div class="card" id="card">Card</div>`,
+);
+
+test("[G-2] a page is themed again when the system turns light, and left alone when dark", async () => {
+  const target = await newPage();
+  await target.emulateMedia({ colorScheme: "dark" });
+  await target.goto(`${env.origin}/own-dark`);
+  const background = () => colorOf(target, "body", "backgroundColor");
+  await poll(background, (now) => now === "rgb(17, 17, 17)", { message: "own dark page" });
+  await target.emulateMedia({ colorScheme: "light" });
+  await poll(background, (now) => now !== "rgb(255, 255, 255)" && now !== "rgb(17, 17, 17)", {
+    message: "Nero to theme the now light page",
+  });
+  await target.emulateMedia({ colorScheme: "dark" });
+  await poll(background, (now) => now === "rgb(17, 17, 17)", {
+    message: "Nero to leave the dark page again",
+  });
+});
+
+// A dark <body> that only shows behind the header of a light page.
+for (const [name, meta] of [
+  ["dark-body", ""],
+  ["dark-body-meta", '<meta name="theme-color" content="#264323">'],
+]) {
+  inlinePages[`/${name}`] = `<!doctype html><meta charset="utf-8">${meta}<title>Light</title><style>
+html{color-scheme:light}body{margin:0;background:#264323;color:#000}
+header{height:90px;color:#fff}main{background:#f9f7ec;min-height:100vh;padding:20px}</style>
+<body><header>Header</header><main id="main">Light content</main>`;
+
+  test(`[G-3] a light page with a dark body is themed (${name})`, async () => {
+    const target = await newPage(`/${name}`);
+    await settle(target);
+    await poll(
+      () => colorOf(target, "#main", "backgroundColor"),
+      (now) => now !== "rgb(249, 247, 236)",
+      { message: "content to be themed" },
+    );
+  });
+}
+
+// A dark page that says so only through its theme colour is still left alone.
+inlinePages["/dark-meta"] = `<!doctype html><meta charset="utf-8">
+<meta name="theme-color" content="#111111"><title>Dark</title><style>
+body{margin:0;background:#111}main{color:#ddd;padding:20px}</style>
+<body><main id="main">Dark content</main>`;
+
+test("[G-3] a dark page is still recognised by its theme colour", async () => {
+  const target = await newPage("/dark-meta");
+  await new Promise((done) => setTimeout(done, 1200));
+  assert.equal(await colorOf(target, "body", "backgroundColor"), "rgb(17, 17, 17)");
+});
+
+// An app that fills a dark <body> with light content after it has loaded.
+inlinePages["/late-content"] = `<!doctype html><meta charset="utf-8"><title>App</title><style>
+html{color-scheme:light}body{margin:0;background:#264323;color:#000}
+main{background:#f9f7ec;min-height:100vh;padding:20px}</style><body><script>
+addEventListener("load", () => setTimeout(() => {
+  document.body.innerHTML = '<main id="main">Light content</main>';
+}, 400));
+</script>`;
+
+test("[G-3] a page judged while empty is looked at again once it fills in", async () => {
+  const target = await newPage("/late-content");
+  await poll(() => target.evaluate(() => Boolean(document.getElementById("main"))), Boolean, {
+    message: "content",
+  });
+  await poll(
+    () => colorOf(target, "#main", "backgroundColor"),
+    (now) => now !== "rgb(249, 247, 236)",
+    { timeout: 8000, message: "late content to be themed" },
+  );
+});

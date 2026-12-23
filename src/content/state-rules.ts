@@ -72,38 +72,66 @@ export function splitSelectors(list: string): string[] {
   return parts;
 }
 
-function walk(rules: CSSRuleList, wrappers: string[], out: StateRule[]): void {
+/**
+ * A nested selector written out in full. CSSOM keeps the `&` it stands on;
+ * `:is()` gives it the specificity nesting gives it.
+ */
+function nest(selector: string, parents: readonly string[] | null): string {
+  if (!parents) return selector;
+  const base = `:is(${parents.join(", ")})`;
+  return selector.includes("&") ? selector.replaceAll("&", () => base) : `${base} ${selector}`;
+}
+
+function collect(
+  style: CSSStyleDeclaration,
+  candidates: readonly string[],
+  wrappers: string[],
+  out: StateRule[],
+): void {
+  const selectors = candidates.filter(
+    (selector) => STATE.test(selector) && !selector.includes("::") && !selector.includes("&"),
+  );
+  if (selectors.length === 0) return;
+  const backgroundValue =
+    style.getPropertyValue("background-color") || style.getPropertyValue("background");
+  const background = opaqueColor(backgroundValue) ?? namedColor(backgroundValue);
+  const textValue = style.getPropertyValue("color");
+  const text = parseColorOrNull(textValue) ?? namedColor(textValue);
+  const borderValue =
+    style.getPropertyValue("border-top-color") || style.getPropertyValue("border-color") || "";
+  const border = parseColorOrNull(borderValue) ?? namedColor(borderValue);
+  if (background || text || border) {
+    out.push({ wrappers: [...wrappers], selectors, background, text, border });
+  }
+}
+
+/** `parents` are the selectors a nested rule sits inside. */
+function walk(
+  rules: CSSRuleList,
+  wrappers: string[],
+  out: StateRule[],
+  parents: readonly string[] | null = null,
+): void {
   for (const rule of Array.from(rules)) {
     if (rule.type === 1) {
       const styleRule = rule as CSSStyleRule;
-      const selectors = splitSelectors(styleRule.selectorText).filter(
-        (selector) => STATE.test(selector) && !selector.includes("::") && !selector.includes("&"),
-      );
-      if (selectors.length === 0) continue;
-      const backgroundValue =
-        styleRule.style.getPropertyValue("background-color") ||
-        styleRule.style.getPropertyValue("background");
-      const background = opaqueColor(backgroundValue) ?? namedColor(backgroundValue);
-      const textValue = styleRule.style.getPropertyValue("color");
-      const text = parseColorOrNull(textValue) ?? namedColor(textValue);
-      const borderValue =
-        styleRule.style.getPropertyValue("border-top-color") ||
-        styleRule.style.getPropertyValue("border-color") ||
-        "";
-      const border = parseColorOrNull(borderValue) ?? namedColor(borderValue);
-      if (background || text || border) {
-        out.push({ wrappers: [...wrappers], selectors, background, text, border });
-      }
+      const selectors = splitSelectors(styleRule.selectorText).map((part) => nest(part, parents));
+      collect(styleRule.style, selectors, wrappers, out);
+      const nested = (styleRule as Partial<CSSGroupingRule>).cssRules;
+      if (nested?.length) walk(nested, wrappers, out, selectors);
     } else if (rule.type === 4) {
       const media = rule as CSSMediaRule;
       const condition = media.conditionText ?? media.media?.mediaText ?? "all";
-      walk(media.cssRules, [...wrappers, `@media ${condition}`], out);
+      walk(media.cssRules, [...wrappers, `@media ${condition}`], out, parents);
     } else if (rule.type === 12) {
       const supports = rule as CSSSupportsRule;
-      walk(supports.cssRules, [...wrappers, `@supports ${supports.conditionText}`], out);
+      walk(supports.cssRules, [...wrappers, `@supports ${supports.conditionText}`], out, parents);
     } else if ("cssRules" in rule && (rule as CSSGroupingRule).cssRules) {
       // @layer and similar grouping rules: their contents still apply.
-      walk((rule as CSSGroupingRule).cssRules, wrappers, out);
+      walk((rule as CSSGroupingRule).cssRules, wrappers, out, parents);
+    } else if (parents && "style" in rule) {
+      // Declarations inside a nested at-rule belong to the rule around it.
+      collect((rule as CSSStyleRule).style, parents, wrappers, out);
     }
   }
 }
@@ -121,10 +149,15 @@ export function collectSheetStateRules(sheet: CSSStyleSheet): StateRule[] | null
   return out;
 }
 
+/** The sheets of a document or shadow root, including ones scripts constructed. */
+export function sheetsOf(root: Document | ShadowRoot): CSSStyleSheet[] {
+  return [...Array.from(root.styleSheets ?? []), ...(root.adoptedStyleSheets ?? [])];
+}
+
 /** Collects state rules from every readable style sheet of the document. */
 export function collectStateRules(doc: Document, limit = 4000): StateRule[] {
   const out: StateRule[] = [];
-  for (const sheet of Array.from(doc.styleSheets)) {
+  for (const sheet of sheetsOf(doc)) {
     if (sheet.ownerNode && (sheet.ownerNode as Element).id === "nero-theme-styles") continue;
     const rules = collectSheetStateRules(sheet);
     if (rules) {
@@ -163,7 +196,7 @@ function walkPaint(rules: CSSRuleList, out: { fill: string[]; stroke: string[] }
  */
 export function collectCurrentColorSelectors(doc: Document): { fill: string[]; stroke: string[] } {
   const out = { fill: [] as string[], stroke: [] as string[] };
-  for (const sheet of Array.from(doc.styleSheets)) {
+  for (const sheet of sheetsOf(doc)) {
     if (sheet.ownerNode && (sheet.ownerNode as Element).id === "nero-theme-styles") continue;
     try {
       walkPaint(sheet.cssRules, out);
