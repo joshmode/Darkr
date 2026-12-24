@@ -317,3 +317,34 @@ test("[U-6/7/8] settings keep focus, show embedded-document rules and undo one r
     },
   );
 });
+
+// Many small elements that set their own dark text, as GitLab's project list does.
+inlinePages["/late-list"] = page(
+  ".name{color:#18171d}.row{height:24px;overflow:hidden;white-space:nowrap}",
+  `<div id="list"></div>`,
+);
+
+test("[G-9] a burst of late content is themed in view within its first frame", async () => {
+  await setPreferences({ defaults: { ...sepia.defaults, mode: "dark" } });
+  const target = await newPage("/late-list");
+  await settle(target);
+  // Read at the start of the second frame: after Nero's first batch, before its next.
+  const unread = await target.evaluate(
+    () =>
+      new Promise((done) => {
+        const row = `<div class="row">${'<b class="name">item </b>'.repeat(10)}</div>`;
+        document.querySelector("#list").innerHTML = row.repeat(60);
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const visible = [...document.querySelectorAll(".name")].filter(
+              (name) => name.getBoundingClientRect().top < innerHeight,
+            );
+            done(
+              visible.filter((name) => getComputedStyle(name).color === "rgb(24, 23, 29)").length,
+            );
+          }),
+        );
+      }),
+  );
+  assert.equal(unread, 0, "names in view still in the page's dark text");
+});

@@ -3380,10 +3380,14 @@ export class ThemeEngine {
 
   private processQueuedBatch(): void {
     // A large burst of new content (a page still loading) is themed where the
-    // user is looking first, once, before it is worked through frame by frame.
+    // user is looking first. That first batch is as large as the first pass, or
+    // the rest of what is in view shows the page's own dark text for some
+    // frames; everything after it is worked through a small batch at a time.
+    let size = BATCH_SIZE;
     if (this.prioritiseNext && this.queuedElements.size > BATCH_SIZE) {
       this.prioritiseNext = false;
       this.prioritiseViewport(BATCH_SIZE);
+      size = INITIAL_ELEMENT_BUDGET;
     }
     if (this.toggled.size > 0 && this.state.tokens) {
       this.processToggles();
@@ -3393,7 +3397,7 @@ export class ThemeEngine {
     }
     const batch: Element[] = [];
     for (const element of this.queuedElements) {
-      if (batch.length >= BATCH_SIZE) {
+      if (batch.length >= size) {
         break;
       }
       batch.push(element);
