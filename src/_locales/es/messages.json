@@ -40,7 +40,7 @@
     "description": "UI text on the popup page."
   },
   "popupNeroCanTReach": {
-    "message": "Nero aún no puede acceder a esta página. Si acaba de instalarse o actualizarse, recarga la página. Las páginas del navegador y la tienda web nunca se tematizan.",
+    "message": "Nero aún no puede acceder a esta página. Si acaba de instalarse o actualizarse, recarga la página. Las páginas del navegador y la tienda web nunca se modifican.",
     "description": "UI text on the popup page."
   },
   "popupReloadPage": {
@@ -192,7 +192,7 @@
     "description": "UI text on the options page."
   },
   "optionsReadingUtility": {
-    "message": "utilidad de lectura",
+    "message": "herramienta de lectura",
     "description": "UI text on the options page."
   },
   "optionsExtensionEnabled": {
@@ -328,7 +328,7 @@
     "description": "UI text on the options page."
   },
   "optionsAlwaysThemesAListed": {
-    "message": "«Siempre» tematiza un sitio de la lista aunque Nero esté en pausa. «Nunca» lo deja intacto. Los sitios sin regla son «Automático», que sigue el ajuste siguiente.",
+    "message": "«Siempre» aplica el tema a un sitio de la lista aunque Nero esté en pausa. «Nunca» lo deja intacto. Los sitios sin regla están en «Automático», que sigue el ajuste siguiente.",
     "description": "UI text on the options page."
   },
   "optionsAutomaticSitesFollow": {
@@ -340,7 +340,7 @@
     "description": "UI text on the options page."
   },
   "optionsSystemAppearanceThemedOnly": {
-    "message": "La apariencia del sistema (solo se tematiza en modo oscuro)",
+    "message": "La apariencia del sistema (el tema solo se aplica en modo oscuro)",
     "description": "UI text on the options page."
   },
   "optionsSearchRules": {
@@ -360,11 +360,11 @@
     "description": "UI text on the options page."
   },
   "optionsNeverTheme": {
-    "message": "No tematizar nunca",
+    "message": "No aplicar nunca el tema",
     "description": "UI text on the options page."
   },
   "optionsAlwaysTheme": {
-    "message": "Tematizar siempre",
+    "message": "Aplicar siempre el tema",
     "description": "UI text on the options page."
   },
   "optionsAddSite": {
@@ -416,7 +416,7 @@
     "description": "UI text on the options page."
   },
   "optionsYourBrowserControlsWhich": {
-    "message": "Tu navegador controla qué sitios puede leer y rediseñar Nero. Si una página no cambia, revisa el acceso de Nero al sitio.",
+    "message": "Tu navegador controla qué sitios puede leer Nero y cambiar de aspecto. Si una página no cambia, revisa el acceso de Nero al sitio.",
     "description": "UI text on the options page."
   },
   "optionsAboutPermissions": {
@@ -448,7 +448,7 @@
     "description": "UI text on the options page."
   },
   "optionsYourBrowserControlsWhich2": {
-    "message": "Tu navegador controla qué sitios puede leer y rediseñar Nero. Si una página no cambia, revisa el acceso de Nero al sitio en los ajustes del navegador.",
+    "message": "Tu navegador controla qué sitios puede leer Nero y cambiar de aspecto. Si una página no cambia, revisa el acceso de Nero al sitio en los ajustes del navegador.",
     "description": "UI text on the options page."
   },
   "optionsPauseOrResumeNero": {
@@ -640,7 +640,7 @@
     "description": "Message shown by the extension UI."
   },
   "optSkipFrames": {
-    "message": "No tocar los documentos incrustados",
+    "message": "Dejar intactos los documentos incrustados",
     "description": "Message shown by the extension UI."
   },
   "popupOnWhilePaused": {
@@ -746,7 +746,7 @@
     "description": "Message shown by the extension UI."
   },
   "optNeverTheme": {
-    "message": "No tematizar nunca",
+    "message": "No aplicar nunca el tema",
     "description": "Message shown by the extension UI."
   },
   "optAutomatic": {
@@ -855,7 +855,7 @@
     }
   },
   "optIntensity": {
-    "message": "intensidad del $PERCENT$ %",
+    "message": "intensidad del $PERCENT$ %",
     "description": "Message shown by the extension UI.",
     "placeholders": {
       "percent": {
@@ -882,11 +882,11 @@
     }
   },
   "optRemovedOne": {
-    "message": "Se quitó 1 regla de sitio.",
+    "message": "Se ha quitado 1 regla de sitio.",
     "description": "Message shown by the extension UI."
   },
   "optRemovedMany": {
-    "message": "Se quitaron $COUNT$ reglas de sitio.",
+    "message": "Se han quitado $COUNT$ reglas de sitio.",
     "description": "Message shown by the extension UI.",
     "placeholders": {
       "count": {

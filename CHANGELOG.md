@@ -25,6 +25,9 @@
 - Two windows changing settings no longer overwrite each other. Removing one
   site rule can be undone.
 - Very large pages pause for less time while they are themed.
+- A list that renders late no longer shows dark text on the dark page for a
+  moment.
+- The French and Spanish wording has been proofread.
 
 ### Fixed (pre-launch review, N-01 to N-10)
 - Grayscale mode works again; it had no visible effect (N-01).

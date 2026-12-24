@@ -14,7 +14,7 @@ import { assert, contrastAgainstAncestor, env, poll, test } from "./harness.mjs"
 const root = process.cwd();
 const currentBuild = join(root, "dist/chrome-extension");
 /** The released 2.0.0 sources (the version users update from). */
-const RELEASED = "15d2a9f";
+const RELEASED = "ab7127f";
 
 const freePort = () =>
   new Promise((done) => {
