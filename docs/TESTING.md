@@ -28,7 +28,7 @@ The update cases (`tests/e2e/update.cases.mjs`) load the built extension in a
 fresh Chromium with remote debugging and replace it in place with CDP
 `Extensions.loadUnpacked`, so the old and the new content script really coexist
 in an open tab (same version, a bumped version, and 2.0.0 built from commit
-`15d2a9f`, which needs the full git history; CI checks out with `fetch-depth: 0`).
+`ab7127f`, which needs the full git history; CI checks out with `fetch-depth: 0`).
 
 The Chromium suite lives in `tests/e2e/` (`core.cases.mjs` for product
 behaviour, `defects.cases.mjs` for regression cases named after the findings).
