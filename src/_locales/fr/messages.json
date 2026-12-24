@@ -16,7 +16,7 @@
     "description": "Keyboard shortcut description."
   },
   "commandToggleEverywhere": {
-    "message": "Mettre Nero en pause ou le reprendre partout",
+    "message": "Mettre Nero en pause ou le réactiver partout",
     "description": "Keyboard shortcut description."
   },
   "popupNero": {
@@ -40,7 +40,7 @@
     "description": "UI text on the popup page."
   },
   "popupNeroCanTReach": {
-    "message": "Nero ne peut pas encore accéder à cette page. S'il vient d'être installé ou mis à jour, rechargez la page. Les pages du navigateur et la boutique en ligne ne sont jamais thématisées.",
+    "message": "Nero ne peut pas encore accéder à cette page. S'il vient d'être installé ou mis à jour, rechargez la page. Les pages du navigateur et la boutique en ligne ne sont jamais modifiées.",
     "description": "UI text on the popup page."
   },
   "popupReloadPage": {
@@ -224,7 +224,7 @@
     "description": "UI text on the options page."
   },
   "optionsNeroNormallySkipsPages": {
-    "message": "Nero ignore normalement les pages déjà sombres. Choisissez « Appliquer Nero » pour remplacer leur mode sombre partout ; vous pouvez toujours le modifier site par site depuis la fenêtre de la barre d'outils.",
+    "message": "Nero ignore normalement les pages déjà sombres. Choisissez « Appliquer Nero » pour remplacer leur mode sombre partout ; vous pouvez toujours le modifier site par site depuis la fenêtre de la barre d'outils.",
     "description": "UI text on the options page."
   },
   "optionsDefaultMode": {
@@ -312,7 +312,7 @@
     "description": "UI text on the options page."
   },
   "optionsDefaultsApplyToSites": {
-    "message": "Les valeurs par défaut s'appliquent aux sites sans règle enregistrée. Les valeurs sont des pourcentages ; la chaleur est un réglage visuel, pas une réduction mesurée de la lumière bleue.",
+    "message": "Les valeurs par défaut s'appliquent aux sites sans règle enregistrée. Les valeurs sont des pourcentages ; la chaleur est un réglage visuel, pas une réduction mesurée de la lumière bleue.",
     "description": "UI text on the options page."
   },
   "optionsPerSitePreferences": {
@@ -328,7 +328,7 @@
     "description": "UI text on the options page."
   },
   "optionsAlwaysThemesAListed": {
-    "message": "« Toujours » thématise un site de la liste même si Nero est en pause. « Jamais » le laisse intact. Les sites sans règle sont en « Automatique », qui suit le réglage ci-dessous.",
+    "message": "« Toujours » applique le thème à un site de la liste même si Nero est en pause. « Jamais » le laisse intact. Les sites sans règle sont sur « Automatique », qui suit le réglage ci-dessous.",
     "description": "UI text on the options page."
   },
   "optionsAutomaticSitesFollow": {
@@ -340,7 +340,7 @@
     "description": "UI text on the options page."
   },
   "optionsSystemAppearanceThemedOnly": {
-    "message": "L'apparence du système (thématisés seulement en mode sombre)",
+    "message": "L'apparence du système (thème en mode sombre seulement)",
     "description": "UI text on the options page."
   },
   "optionsSearchRules": {
@@ -360,11 +360,11 @@
     "description": "UI text on the options page."
   },
   "optionsNeverTheme": {
-    "message": "Ne jamais thématiser",
+    "message": "Ne jamais appliquer le thème",
     "description": "UI text on the options page."
   },
   "optionsAlwaysTheme": {
-    "message": "Toujours thématiser",
+    "message": "Toujours appliquer le thème",
     "description": "UI text on the options page."
   },
   "optionsAddSite": {
@@ -416,7 +416,7 @@
     "description": "UI text on the options page."
   },
   "optionsYourBrowserControlsWhich": {
-    "message": "Votre navigateur contrôle les sites que Nero peut lire et restyler. Si une page reste inchangée, vérifiez l'accès de Nero au site.",
+    "message": "Votre navigateur contrôle les sites que Nero peut lire et dont il peut modifier l'apparence. Si une page reste inchangée, vérifiez l'accès de Nero au site.",
     "description": "UI text on the options page."
   },
   "optionsAboutPermissions": {
@@ -448,11 +448,11 @@
     "description": "UI text on the options page."
   },
   "optionsYourBrowserControlsWhich2": {
-    "message": "Votre navigateur contrôle les sites que Nero peut lire et restyler. Si une page reste inchangée, vérifiez l'accès de Nero au site dans les réglages du navigateur.",
+    "message": "Votre navigateur contrôle les sites que Nero peut lire et dont il peut modifier l'apparence. Si une page reste inchangée, vérifiez l'accès de Nero au site dans les réglages du navigateur.",
     "description": "UI text on the options page."
   },
   "optionsPauseOrResumeNero": {
-    "message": "Mettre Nero en pause ou le reprendre partout",
+    "message": "Mettre Nero en pause ou le réactiver partout",
     "description": "Accessible label/tooltip on the options page."
   },
   "optionsFilterByHostname": {
@@ -472,7 +472,7 @@
     "description": "Accessible label/tooltip on the options page."
   },
   "optionsCloseAboutDialog": {
-    "message": "Fermer la boîte « À propos »",
+    "message": "Fermer la boîte « À propos »",
     "description": "Accessible label/tooltip on the options page."
   },
   "welcomeWelcomeToNero": {
@@ -524,7 +524,7 @@
     "description": "UI text on the welcome page."
   },
   "welcomeNeroMakesNoNetwork": {
-    "message": "Nero n'effectue aucune requête réseau et ne collecte rien : ni statistiques, ni comptes, ni texte de pages, ni historique. Vos réglages restent dans le stockage local de l'extension.",
+    "message": "Nero n'effectue aucune requête réseau et ne collecte rien : ni statistiques, ni comptes, ni texte de pages, ni historique. Vos réglages restent dans le stockage local de l'extension.",
     "description": "UI text on the welcome page."
   },
   "welcomeOpenSettings": {
@@ -640,7 +640,7 @@
     "description": "Message shown by the extension UI."
   },
   "optSkipFrames": {
-    "message": "Ne pas toucher aux documents intégrés",
+    "message": "Laisser les documents intégrés intacts",
     "description": "Message shown by the extension UI."
   },
   "popupOnWhilePaused": {
@@ -648,11 +648,11 @@
     "description": "Message shown by the extension UI."
   },
   "popupAllowChrome": {
-    "message": "Pour l'autoriser, faites un clic droit sur l'icône de Nero, choisissez « Peut lire et modifier les données du site », puis « Sur tous les sites ».",
+    "message": "Pour l'autoriser, faites un clic droit sur l'icône de Nero, choisissez « Peut lire et modifier les données du site », puis « Sur tous les sites ».",
     "description": "Message shown by the extension UI."
   },
   "popupAllowSafariMac": {
-    "message": "Pour l'autoriser, cliquez sur l'icône de Nero dans la barre d'outils de Safari et choisissez « Toujours autoriser sur tous les sites web ».",
+    "message": "Pour l'autoriser, cliquez sur l'icône de Nero dans la barre d'outils de Safari et choisissez « Toujours autoriser sur tous les sites web ».",
     "description": "Message shown by the extension UI."
   },
   "popupAllowSafariIos": {
@@ -664,7 +664,7 @@
     "description": "Message shown by the extension UI."
   },
   "popupResume": {
-    "message": "Reprendre partout",
+    "message": "Réactiver partout",
     "description": "Message shown by the extension UI."
   },
   "popupCustomised": {
@@ -694,11 +694,11 @@
     "description": "Message shown by the extension UI."
   },
   "popupNativeOver": {
-    "message": "Ce site a sa propre apparence sombre. Nero s'y applique par-dessus.",
+    "message": "Ce site a sa propre apparence sombre. Nero est appliqué par-dessus.",
     "description": "Message shown by the extension UI."
   },
   "popupNativeLeft": {
-    "message": "Ce site a déjà une apparence sombre ; Nero n'y touche donc pas.",
+    "message": "Ce site a déjà une apparence sombre ; Nero n'y touche donc pas.",
     "description": "Message shown by the extension UI."
   },
   "popupReloadToApply": {
@@ -746,7 +746,7 @@
     "description": "Message shown by the extension UI."
   },
   "optNeverTheme": {
-    "message": "Ne jamais thématiser",
+    "message": "Ne jamais appliquer le thème",
     "description": "Message shown by the extension UI."
   },
   "optAutomatic": {
@@ -814,7 +814,7 @@
     "description": "Message shown by the extension UI."
   },
   "optNoPorts": {
-    "message": "Les règles ne portent que sur des noms d'hôte ; retirez le numéro de port.",
+    "message": "Les règles ne portent que sur des noms d'hôte ; retirez le numéro de port.",
     "description": "Message shown by the extension UI."
   },
   "optExported": {
@@ -855,7 +855,7 @@
     }
   },
   "optIntensity": {
-    "message": "intensité de $PERCENT$ %",
+    "message": "intensité de $PERCENT$ %",
     "description": "Message shown by the extension UI.",
     "placeholders": {
       "percent": {
@@ -895,7 +895,7 @@
     }
   },
   "optInvalidHost": {
-    "message": "« $HOST$ » n'est pas un nom d'hôte valide.",
+    "message": "« $HOST$ » n'est pas un nom d'hôte valide.",
     "description": "Message shown by the extension UI.",
     "placeholders": {
       "host": {
@@ -930,7 +930,7 @@
     "description": "Text with simple <b> (bold) and <k> (keyboard key) markup."
   },
   "welcomeStepAllowMac": {
-    "message": "<b>Autorisez tous les sites.</b> Cliquez sur l'icône de Nero dans la barre d'outils de Safari et choisissez « Toujours autoriser sur tous les sites web ». D'ici là, Nero ne fonctionne que sur les sites autorisés un par un.",
+    "message": "<b>Autorisez tous les sites.</b> Cliquez sur l'icône de Nero dans la barre d'outils de Safari et choisissez « Toujours autoriser sur tous les sites web ». D'ici là, Nero ne fonctionne que sur les sites autorisés un par un.",
     "description": "Message shown by the extension UI."
   },
   "welcomeStepAllowIos": {
@@ -982,7 +982,7 @@
     "description": "Message shown by the extension UI."
   },
   "popupNoEffectNativeDark": {
-    "message": "Ce site garde son propre aspect sombre : les changements ne s'y verront pas.",
+    "message": "Ce site garde son propre aspect sombre : les changements ne s'y verront pas.",
     "description": "Message shown by the extension UI."
   },
   "popupLeaveEmbeddedDocumentsAlone": {
